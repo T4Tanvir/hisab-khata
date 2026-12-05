@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { budgets, categories, transactions } from '../../db/schema';
 import { transactionsService } from '../transactions/transactions.service';
+import { parentCategories, parentCategoryJoin, topCategory, topCategoryGroupBy } from '../categories/rollup';
 import {
   getDhakaMonth,
   monthDateRange,
@@ -94,19 +95,23 @@ export class ReportOverviewService {
     const totals = this.totalsFor(months, byMonth, currentMonth);
     const previous = this.totalsFor(monthList(prevStart, prevEnd), byMonth, currentMonth);
 
-    // 2. Expense by category × month
+    // 2. Expense by main category × booked category × month
+    //    (sub-categories roll up into their main category; the booked category gives the drill-down)
     const catRows = await db
       .select({
-        categoryId: transactions.categoryId,
+        categoryId: topCategory.id,
         month: monthKey,
         total: sql<string>`COALESCE(SUM(${transactions.amount}), 0)`,
         count: sql<number>`count(*)::int`,
-        name: categories.name,
-        shortLabel: categories.shortLabel,
-        color: categories.color,
+        name: topCategory.name,
+        shortLabel: topCategory.shortLabel,
+        color: topCategory.color,
+        bookedId: categories.id,
+        bookedName: categories.name,
       })
       .from(transactions)
       .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(parentCategories, parentCategoryJoin)
       .where(
         and(
           eq(transactions.userId, userId),
@@ -115,7 +120,7 @@ export class ReportOverviewService {
           lt(transactions.occurredOn, rangeEnd)
         )
       )
-      .groupBy(transactions.categoryId, monthKey, categories.name, categories.shortLabel, categories.color);
+      .groupBy(...topCategoryGroupBy, categories.id, categories.name, monthKey);
 
     // 3. Budgets per category × month in the period (amount 0 = "no budget")
     const budgetRows = await db
@@ -131,7 +136,12 @@ export class ReportOverviewService {
     }
 
     const totalExpense = BigInt(totals.expense);
-    const catMap = new Map<string, ReportCategory & { _byMonth: Map<string, bigint>; _total: bigint }>();
+    type CatAcc = ReportCategory & {
+      _byMonth: Map<string, bigint>;
+      _total: bigint;
+      _subs: Map<string, { name: string; total: bigint; txCount: number }>;
+    };
+    const catMap = new Map<string, CatAcc>();
     for (const r of catRows) {
       if (!r.categoryId) continue;
       const entry =
@@ -147,18 +157,24 @@ export class ReportOverviewService {
           byMonth: [],
           budget: null,
           budgetSpent: null,
+          subcategories: [],
           _byMonth: new Map(),
           _total: 0n,
-        } as ReportCategory & { _byMonth: Map<string, bigint>; _total: bigint });
+          _subs: new Map(),
+        } as CatAcc);
       const amount = BigInt(r.total);
-      entry._byMonth.set(r.month, amount);
+      entry._byMonth.set(r.month, (entry._byMonth.get(r.month) ?? 0n) + amount);
       entry._total += amount;
       entry.txCount += r.count;
+      const sub = entry._subs.get(r.bookedId) ?? { name: r.bookedName, total: 0n, txCount: 0 };
+      sub.total += amount;
+      sub.txCount += r.count;
+      entry._subs.set(r.bookedId, sub);
       catMap.set(r.categoryId, entry);
     }
 
     const categoryList: ReportCategory[] = [...catMap.values()]
-      .map(({ _byMonth, _total, ...c }) => {
+      .map(({ _byMonth, _total, _subs, ...c }) => {
         const perMonthBudget = budgetMap.get(c.categoryId);
         let budget: bigint | null = null;
         let budgetSpent: bigint | null = null;
@@ -177,6 +193,13 @@ export class ReportOverviewService {
           byMonth: months.map((m) => (_byMonth.get(m) ?? 0n).toString()),
           budget: budget?.toString() ?? null,
           budgetSpent: budgetSpent?.toString() ?? null,
+          // Only worth a drill-down when something was booked on a sub-category
+          subcategories:
+            _subs.size > 1 || (_subs.size === 1 && !_subs.has(c.categoryId))
+              ? [..._subs.entries()]
+                  .map(([categoryId, v]) => ({ categoryId, name: v.name, total: v.total.toString(), txCount: v.txCount }))
+                  .sort((a, b) => (BigInt(b.total) > BigInt(a.total) ? 1 : BigInt(b.total) < BigInt(a.total) ? -1 : 0))
+              : [],
         };
       })
       .sort((a, b) => (BigInt(b.total) > BigInt(a.total) ? 1 : BigInt(b.total) < BigInt(a.total) ? -1 : 0));

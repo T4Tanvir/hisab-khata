@@ -57,6 +57,29 @@ describe('Validation Schemas (@hisab/shared)', () => {
     assert.strictEqual(res.success, false);
   });
 
+  it('accepts a fee on a transfer and treats a blank fee as none', () => {
+    const base = { type: 'transfer', amount: 1000, walletId: 'w-1', toWalletId: 'w-2', occurredOn: '2026-11-08' };
+    const withFee = createTransactionSchema.safeParse({ ...base, fee: '10' });
+    assert.strictEqual(withFee.success, true);
+    assert.strictEqual(withFee.success && withFee.data.fee, 10);
+
+    const blank = createTransactionSchema.safeParse({ ...base, fee: '' });
+    assert.strictEqual(blank.success, true);
+    assert.strictEqual(blank.success && blank.data.fee, null);
+  });
+
+  it('rejects a fee on a non-transfer and a negative fee', () => {
+    const expense = createTransactionSchema.safeParse({
+      type: 'expense', amount: 100, walletId: 'w-1', categoryId: 'c-1', occurredOn: '2026-11-08', fee: 5,
+    });
+    assert.strictEqual(expense.success, false);
+
+    const negative = createTransactionSchema.safeParse({
+      type: 'transfer', amount: 100, walletId: 'w-1', toWalletId: 'w-2', occurredOn: '2026-11-08', fee: -1,
+    });
+    assert.strictEqual(negative.success, false);
+  });
+
   it('validates wallet schema', () => {
     const validWallet = {
       name: 'ডাচ বাংলা ব্যাংক',

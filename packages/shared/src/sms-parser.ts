@@ -8,7 +8,17 @@ export interface ParsedSmsResult {
   date?: string; // YYYY-MM-DD
   counterparty?: string;
   trxId?: string;
+  /** Charge shown in the SMS ("Fee Tk 29.80"), only when it is more than 0 */
+  fee?: number;
   note: string;
+}
+
+/** Reads "Fee Tk 29.80" / "Fee: Tk 15.00" / "Charge Tk 5"; undefined when absent or 0. */
+function parseFee(text: string): number | undefined {
+  const m = text.match(/(?:Fee|Charge)\s*:?\s*(?:Tk|BDT)\.?\s*([\d,]+(?:\.\d+)?)/i);
+  if (!m) return undefined;
+  const fee = parseAmount(m[1]);
+  return fee && fee > 0 ? fee : undefined;
 }
 
 /**
@@ -90,7 +100,7 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
       const dateMatch = text.match(/at\s+(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
       const date = dateMatch ? parseDateString(dateMatch[1]) : undefined;
 
-      let type: 'income' | 'expense' = 'expense';
+      let type: ParsedSmsResult['type'] = 'expense';
       let counterparty = '';
 
       if (isReceived) {
@@ -102,7 +112,8 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
         const toMatch = text.match(/to\s+([^\.]+?)(?:\s+successful|\.|\s+Fee)/i);
         counterparty = toMatch ? toMatch[1].trim() : '';
       } else if (isCashOut) {
-        type = 'expense';
+        // Cash Out moves money from the bKash account into cash in hand: a transfer, not spending
+        type = 'transfer';
         const toMatch = text.match(/to\s+([^\.]+?)(?:\s+successful|\.|\s+Fee)/i);
         counterparty = toMatch ? `Agent: ${toMatch[1].trim()}` : 'Agent Cash Out';
       } else if (isSendMoney) {
@@ -125,6 +136,7 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
         date,
         counterparty: counterparty || undefined,
         trxId,
+        fee: parseFee(text),
         note: noteParts.join(' '),
       };
     }
@@ -149,7 +161,7 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
       const dateMatch = text.match(/Date:\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
       const date = dateMatch ? parseDateString(dateMatch[1]) : undefined;
 
-      let type: 'income' | 'expense' = isReceived ? 'income' : 'expense';
+      const type: ParsedSmsResult['type'] = isReceived ? 'income' : isCashOut ? 'transfer' : 'expense';
       let counterparty = '';
 
       if (isReceived) {
@@ -173,6 +185,7 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
         date,
         counterparty: counterparty || undefined,
         trxId,
+        fee: parseFee(text),
         note: noteParts.join(' '),
       };
     }
@@ -182,6 +195,7 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
   // e.g. "Cash In Tk 3,000.00 from 019XXXXXXXX to A/C 017XXXXXXXXX. Fee Tk 0.00. Balance Tk 6,200.00. Txn: 554433 Date: 08/11/2026"
   if (/Rocket|DBBL/i.test(text) || (/Cash In Tk/i.test(text) && /Txn:/i.test(text))) {
     const isReceived = /Cash In/i.test(text);
+    const isCashOut = /Cash Out|Cash-Out|Cashout/i.test(text);
     const amountMatch = text.match(/Tk\s*([\d,]+(?:\.\d+)?)/i);
     const amount = amountMatch ? parseAmount(amountMatch[1]) : null;
 
@@ -191,13 +205,15 @@ export function parseTransactionSms(smsText: string): ParsedSmsResult | null {
       const dateMatch = text.match(/Date:\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
       const date = dateMatch ? parseDateString(dateMatch[1]) : undefined;
 
+      const label = isReceived ? 'Cash In' : isCashOut ? 'Cash Out' : 'Payment';
       return {
         provider: 'Rocket',
-        type: isReceived ? 'income' : 'expense',
+        type: isReceived ? 'income' : isCashOut ? 'transfer' : 'expense',
         amount,
         date,
         trxId,
-        note: `Rocket ${isReceived ? 'Cash In' : 'Payment'}${trxId ? ` (Txn: ${trxId})` : ''}`,
+        fee: parseFee(text),
+        note: `Rocket ${label}${trxId ? ` (Txn: ${trxId})` : ''}`,
       };
     }
   }

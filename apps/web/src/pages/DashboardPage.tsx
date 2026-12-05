@@ -17,6 +17,7 @@ import { useLoanSummary } from '@/features/loans';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { BalanceToggle } from '@/hooks/usePrivacy';
 import { Money } from '@/components/Money';
 import {
   Calendar,
@@ -115,14 +116,15 @@ export const DashboardPage: React.FC = () => {
         <Card className="border-border/60">
           <CardContent className="p-4 sm:p-5 flex items-center justify-between">
             <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                 {t.dashboard.totalBalance}
+                <BalanceToggle className="-my-2 h-7 w-7" />
               </p>
               <div className="text-xl sm:text-2xl font-bold font-mono text-foreground">
                 {isLoading ? (
                   <span className="text-muted-foreground text-sm">{t.common.loading}</span>
                 ) : (
-                  <Money amount={summary?.totalBalance || '0'} />
+                  <Money amount={summary?.totalBalance || '0'} sensitive />
                 )}
               </div>
             </div>

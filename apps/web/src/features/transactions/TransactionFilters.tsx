@@ -4,6 +4,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { CategorySelectOptions } from '../categories/CategorySelectOptions';
 
 /** Transaction types the list can be filtered by (the API accepts one type at a time) */
 export type TransactionTypeFilter = 'expense' | 'income' | 'transfer' | 'saving';
@@ -195,11 +196,8 @@ export const TransactionFilters: React.FC<TransactionFiltersProps> = ({
             className="w-full h-9 rounded-md border border-input bg-card px-3 py-1 text-xs sm:text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
           >
             <option value="">{t.transactions.allCategoryOption}</option>
-            {filteredCategories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} {c.shortLabel ? `(${c.shortLabel})` : ''}
-              </option>
-            ))}
+            {/* Choosing a main category also shows its sub-categories' transactions */}
+            <CategorySelectOptions categories={filteredCategories} withShortLabel />
           </select>
 
           {isFiltered && (

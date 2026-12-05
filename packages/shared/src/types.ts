@@ -34,6 +34,8 @@ export interface Category {
   type: CategoryType;
   shortLabel: string;
   color: number;
+  /** Main category id for a sub-category; null for a main category */
+  parentId: string | null;
   archived: boolean;
   createdAt: string;
 }
@@ -51,6 +53,9 @@ export interface Transaction {
   categoryName?: string | null;
   categoryShortLabel?: string | null;
   categoryColor?: number | null;
+  /** Set when the category is a sub-category: its main category */
+  parentCategoryId?: string | null;
+  parentCategoryName?: string | null;
   occurredOn: string; // YYYY-MM-DD
   note?: string | null;
   recurringRuleId?: string | null;
@@ -199,6 +204,23 @@ export interface Household {
   invites?: HouseholdInvite[];
 }
 
+/** One row of a wallet statement: a transaction with its effect on this wallet. */
+export interface WalletStatementEntry {
+  transaction: Transaction;
+  /** Signed effect on this wallet in paisa (positive = money in) */
+  delta: string;
+  /** Wallet balance right after this transaction, in paisa */
+  balanceAfter: string;
+}
+
+export interface WalletStatement {
+  wallet: Wallet;
+  /** Newest first */
+  entries: WalletStatementEntry[];
+  totalIn: string;
+  totalOut: string;
+}
+
 export interface ApiResponse<T> {
   data: T;
   meta?: Record<string, unknown>;
@@ -254,6 +276,12 @@ export interface ReportCategory {
   budget: string | null;
   /** spending in only those months that had a budget (for an honest comparison) */
   budgetSpent: string | null;
+  /**
+   * Breakdown of `total` by sub-category. Spending booked directly on the main
+   * category appears as an entry whose categoryId equals the main category's id.
+   * Empty when the category has no sub-category spending.
+   */
+  subcategories: Array<{ categoryId: string; name: string; total: string; txCount: number }>;
 }
 
 export interface ReportOverview {

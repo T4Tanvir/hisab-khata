@@ -13,6 +13,7 @@ import {
 import { useCreateRecurringRule, useUpdateRecurringRule } from './hooks';
 import { useWallets } from '../wallets/hooks';
 import { useCategories } from '../categories/hooks';
+import { CategorySelectOptions } from '../categories/CategorySelectOptions';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -119,7 +120,9 @@ export const RecurringFormModal: React.FC<RecurringFormModalProps> = ({
       setValue('walletId', wallets[0].id);
     }
     if (!getValues('categoryId')) {
-      const firstCategory = categories.find((c) => c.type === getValues('type'));
+      const firstCategory =
+        categories.find((c) => c.type === getValues('type') && !c.parentId) ??
+        categories.find((c) => c.type === getValues('type'));
       if (firstCategory) setValue('categoryId', firstCategory.id);
     }
   }, [isOpen, isEditing, wallets, categories, getValues, setValue]);
@@ -235,11 +238,7 @@ export const RecurringFormModal: React.FC<RecurringFormModalProps> = ({
             </Label>
             <select id="rec-cat" {...register('categoryId')} className={selectClass}>
               <option value="">{t.transactions.selectCategory}</option>
-              {availableCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              <CategorySelectOptions categories={availableCategories} />
             </select>
             {errors.categoryId && (
               <p className="text-xs text-destructive">

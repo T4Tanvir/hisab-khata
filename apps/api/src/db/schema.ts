@@ -1,4 +1,4 @@
-import { pgTable, text, integer, bigint, boolean, timestamp, date, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, boolean, timestamp, date, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { TRANSACTION_TYPES } from '@hisab/shared';
 
@@ -104,11 +104,16 @@ export const categories = pgTable(
     type: text('type', { enum: ['income', 'expense'] }).notNull(),
     shortLabel: text('short_label').notNull().default(''),
     color: integer('color').notNull().default(1),
+    /** Main category for a sub-category (two levels only); null for a main category */
+    parentId: text('parent_id').references((): AnyPgColumn => categories.id, { onDelete: 'set null' }),
     archived: boolean('archived').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('categories_user_id_idx').on(table.userId)]
+  (table) => [
+    index('categories_user_id_idx').on(table.userId),
+    index('categories_parent_id_idx').on(table.parentId),
+  ]
 );
 
 export const loans = pgTable(

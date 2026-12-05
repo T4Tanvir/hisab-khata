@@ -20,6 +20,7 @@ function invalidateCategoryConsumers(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['budgets'] });
   qc.invalidateQueries({ queryKey: ['recurring'] });
   qc.invalidateQueries({ queryKey: ['reports'] });
+  qc.invalidateQueries({ queryKey: ['wallets', 'statement'] });
 }
 
 export function useCreateCategory() {

@@ -1,8 +1,10 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { categories, transactions, budgets, recurringRules } from '../../db/schema';
 import { AppError } from '../../lib/errors';
 import type { CreateCategoryInput, UpdateCategoryInput, CategoryType } from '@hisab/shared';
+
+const CHILDREN_BLOCK_MESSAGE = 'এই ক্যাটাগরির নিচে সাব-ক্যাটাগরি আছে। আগে সাব-ক্যাটাগরিগুলো মুছুন বা সরান।';
 
 export class CategoriesService {
   async getUserCategories(userId: string, type?: CategoryType) {
@@ -19,6 +21,7 @@ export class CategoriesService {
         type: categories.type,
         shortLabel: categories.shortLabel,
         color: categories.color,
+        parentId: categories.parentId,
         archived: categories.archived,
         createdAt: categories.createdAt,
         updatedAt: categories.updatedAt,
@@ -51,14 +54,18 @@ export class CategoriesService {
   }
 
   async createCategory(userId: string, input: CreateCategoryInput) {
+    // A sub-category takes its main category's type and colour
+    const parent = input.parentId ? await this.assertValidParent(userId, input.parentId, null) : null;
+
     const [created] = await db
       .insert(categories)
       .values({
         userId,
         name: input.name,
-        type: input.type,
+        type: parent ? parent.type : input.type,
         shortLabel: input.shortLabel,
-        color: input.color,
+        color: parent ? parent.color : input.color,
+        parentId: parent ? parent.id : null,
       })
       .returning();
 
@@ -82,8 +89,13 @@ export class CategoriesService {
 
     // Changing income <-> expense would silently re-classify every transaction
     // and budget already recorded under this category, so only allow it when unused.
-    if (input.type !== undefined && input.type !== existing[0].type) {
-      if (await this.isCategoryInUse(categoryId)) {
+    if (input.type !== undefined && input.type !== existing[0].type && !existing[0].parentId) {
+      const children = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.parentId, categoryId), eq(categories.userId, userId)));
+      const inUse = [categoryId, ...children.map((c) => c.id)];
+      if ((await Promise.all(inUse.map((id) => this.isCategoryInUse(id)))).some(Boolean)) {
         throw new AppError(
           'এই ক্যাটাগরিতে লেনদেন বা বাজেট আছে, তাই এর ধরন (আয়/খরচ) পরিবর্তন করা যাবে না। নতুন একটি ক্যাটাগরি তৈরি করুন।',
           409,
@@ -102,11 +114,49 @@ export class CategoriesService {
     if (input.color !== undefined) updateData.color = input.color;
     if (input.archived !== undefined) updateData.archived = input.archived;
 
+    // Moving under a main category (or back to the top level)
+    if (input.parentId !== undefined && input.parentId !== existing[0].parentId) {
+      if (input.parentId) {
+        if (await this.hasActiveChildren(userId, categoryId)) {
+          throw new AppError(
+            'এই ক্যাটাগরির নিজের সাব-ক্যাটাগরি আছে, তাই একে অন্য ক্যাটাগরির নিচে রাখা যাবে না।',
+            409,
+            'CATEGORY_HAS_CHILDREN'
+          );
+        }
+        const parent = await this.assertValidParent(userId, input.parentId, categoryId);
+        const effectiveType = input.type ?? existing[0].type;
+        if (parent.type !== effectiveType) {
+          throw new AppError('মূল ক্যাটাগরি আর সাব-ক্যাটাগরির ধরন (আয়/খরচ) একই হতে হবে।', 400, 'CATEGORY_PARENT_TYPE');
+        }
+        updateData.parentId = parent.id;
+        updateData.color = parent.color;
+      } else {
+        updateData.parentId = null;
+      }
+    } else if (existing[0].parentId && (input.color !== undefined || input.type !== undefined)) {
+      // A sub-category's type and colour follow its main category
+      delete updateData.color;
+      delete updateData.type;
+    }
+
+    if (input.archived === true && (await this.hasActiveChildren(userId, categoryId))) {
+      throw new AppError(CHILDREN_BLOCK_MESSAGE, 409, 'CATEGORY_HAS_CHILDREN');
+    }
+
     const [updated] = await db
       .update(categories)
       .set(updateData)
       .where(and(eq(categories.id, categoryId), eq(categories.userId, userId)))
       .returning();
+
+    // Keep sub-categories in step with their main category
+    if (!updated.parentId && (input.color !== undefined || input.type !== undefined)) {
+      await db
+        .update(categories)
+        .set({ color: updated.color, type: updated.type, updatedAt: new Date() })
+        .where(and(eq(categories.parentId, categoryId), eq(categories.userId, userId)));
+    }
 
     return {
       ...updated,
@@ -126,6 +176,10 @@ export class CategoriesService {
       return null;
     }
 
+    if (await this.hasActiveChildren(userId, categoryId)) {
+      throw new AppError(CHILDREN_BLOCK_MESSAGE, 409, 'CATEGORY_HAS_CHILDREN');
+    }
+
     if (await this.isCategoryInUse(categoryId)) {
       // Archive to preserve transaction history and budget history
       await db
@@ -141,6 +195,40 @@ export class CategoriesService {
       .where(and(eq(categories.id, categoryId), eq(categories.userId, userId)));
 
     return { success: true, archived: false };
+  }
+
+  /** The parent must be the user's own, active main category, and not the category itself. */
+  private async assertValidParent(userId: string, parentId: string, selfId: string | null) {
+    if (selfId && parentId === selfId) {
+      throw new AppError('ক্যাটাগরি নিজের সাব-ক্যাটাগরি হতে পারে না।', 400, 'CATEGORY_PARENT_INVALID');
+    }
+    const [parent] = await db
+      .select()
+      .from(categories)
+      .where(and(eq(categories.id, parentId), eq(categories.userId, userId)))
+      .limit(1);
+    if (!parent || parent.archived) {
+      throw new AppError('মূল ক্যাটাগরি পাওয়া যায়নি।', 404, 'CATEGORY_PARENT_NOT_FOUND');
+    }
+    if (parent.parentId) {
+      throw new AppError('সাব-ক্যাটাগরির নিচে আরেকটি সাব-ক্যাটাগরি রাখা যায় না।', 400, 'CATEGORY_PARENT_INVALID');
+    }
+    return parent;
+  }
+
+  private async hasActiveChildren(userId: string, categoryId: string): Promise<boolean> {
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(categories)
+      .where(
+        and(
+          eq(categories.userId, userId),
+          eq(categories.parentId, categoryId),
+          eq(categories.archived, false),
+          ne(categories.id, categoryId)
+        )
+      );
+    return (row?.count ?? 0) > 0;
   }
 
   /** True when any transaction or budget references this category. */

@@ -14,6 +14,7 @@ import {
 import { useCreateLoan, useUpdateLoan } from './hooks';
 import { useWallets } from '../wallets/hooks';
 import { useLanguage } from '@/hooks/useLanguage';
+import { usePrivacy } from '@/hooks/usePrivacy';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,6 +42,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = ({
 }) => {
   const isEditing = !!loan;
   const { t, language, formatAmount } = useLanguage();
+  const { maskIfHidden } = usePrivacy();
   const { data: wallets = NO_WALLETS } = useWallets();
   const createMutation = useCreateLoan();
   const updateMutation = useUpdateLoan();
@@ -301,7 +303,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = ({
                   </option>
                   {wallets.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name} ({t.common.balance}: {formatAmount(w.currentBalance)})
+                      {w.name} ({t.common.balance}: {maskIfHidden(formatAmount(w.currentBalance))})
                     </option>
                   ))}
                 </select>

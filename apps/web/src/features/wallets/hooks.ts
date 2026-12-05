@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useDefaultNameLocalizer } from '@/lib/default-names';
-import { getWallets, createWallet, updateWallet, deleteWallet } from './api';
+import { getWallets, getWalletStatement, createWallet, updateWallet, deleteWallet } from './api';
 import type { CreateWalletInput, UpdateWalletInput } from '@hisab/shared';
 
 export const WALLETS_QUERY_KEY = ['wallets'] as const;
@@ -17,6 +17,17 @@ export function useWallets() {
     select: localize,
     queryKey: WALLETS_QUERY_KEY,
     queryFn: getWallets,
+  });
+}
+
+/** Lives under the wallets key, so anything that refreshes wallet balances refreshes statements too. */
+export function useWalletStatement(walletId: string | undefined) {
+  const localize = useDefaultNameLocalizer();
+  return useQuery({
+    select: localize,
+    queryKey: [...WALLETS_QUERY_KEY, 'statement', walletId],
+    queryFn: () => getWalletStatement(walletId!),
+    enabled: !!walletId,
   });
 }
 

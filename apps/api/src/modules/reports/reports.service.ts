@@ -5,6 +5,7 @@ import { walletsService } from '../wallets/wallets.service';
 import { transactionsService } from '../transactions/transactions.service';
 import { budgetsService } from '../budgets/budgets.service';
 import { recurringService } from '../recurring/recurring.service';
+import { parentCategories, parentCategoryJoin, topCategory, topCategoryGroupBy } from '../categories/rollup';
 import {
   formatBengaliMonth,
   paisaToTaka,
@@ -56,14 +57,16 @@ export class ReportsService {
     // 4. Category expenses breakdown (for donut/pie charts)
     const categorySpent = await db
       .select({
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
-        categoryShortLabel: categories.shortLabel,
-        color: categories.color,
+        // Sub-categories are rolled up into their main category
+        categoryId: topCategory.id,
+        categoryName: topCategory.name,
+        categoryShortLabel: topCategory.shortLabel,
+        color: topCategory.color,
         amount: sql<string>`COALESCE(SUM(${transactions.amount}), 0)`,
       })
       .from(transactions)
       .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(parentCategories, parentCategoryJoin)
       .where(
         and(
           eq(transactions.userId, userId),
@@ -71,12 +74,7 @@ export class ReportsService {
           inMonth(month)
         )
       )
-      .groupBy(
-        transactions.categoryId,
-        categories.name,
-        categories.shortLabel,
-        categories.color
-      )
+      .groupBy(...topCategoryGroupBy)
       .orderBy(desc(sql`SUM(${transactions.amount})`));
 
     const totalExp = BigInt(monthSummary.totalExpense || '0');
@@ -158,15 +156,16 @@ export class ReportsService {
     const getSpentForMonth = async (targetMonth: string) => {
       const rows = await db
         .select({
-          categoryId: transactions.categoryId,
-          categoryName: categories.name,
-          categoryColor: categories.color,
-          categoryShortLabel: categories.shortLabel,
+          categoryId: topCategory.id,
+          categoryName: topCategory.name,
+          categoryColor: topCategory.color,
+          categoryShortLabel: topCategory.shortLabel,
           total: sql<string>`COALESCE(SUM(${transactions.amount}), 0)`,
           txCount: sql<string>`COUNT(*)`,
         })
         .from(transactions)
         .innerJoin(categories, eq(transactions.categoryId, categories.id))
+        .leftJoin(parentCategories, parentCategoryJoin)
         .where(
           and(
             eq(transactions.userId, userId),
@@ -174,12 +173,7 @@ export class ReportsService {
             inMonth(targetMonth)
           )
         )
-        .groupBy(
-          transactions.categoryId,
-          categories.name,
-          categories.color,
-          categories.shortLabel
-        );
+        .groupBy(...topCategoryGroupBy);
 
       const map = new Map<string, { total: bigint; count: number; name: string; color: number; shortLabel: string }>();
       for (const r of rows) {
@@ -240,7 +234,7 @@ export class ReportsService {
     const rows = txs.map((t) => [
       t.occurredOn,
       TYPE_LABELS[t.type] ?? t.type,
-      t.categoryName ||
+      (t.categoryName && t.parentCategoryName ? `${t.parentCategoryName} › ${t.categoryName}` : t.categoryName) ||
         (t.type === 'transfer' ? `${t.walletName} ➔ ${t.toWalletName}` : t.loanPersonName || t.goalName || ''),
       t.walletName || '',
       paisaToTaka(t.amount).toFixed(2),
@@ -274,12 +268,13 @@ export class ReportsService {
     // 2. Fetch category expenses for current month
     const currentMonthExpenses = await db
       .select({
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
+        categoryId: topCategory.id,
+        categoryName: topCategory.name,
         amount: sql<string>`COALESCE(SUM(${transactions.amount}), 0)`,
       })
       .from(transactions)
       .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(parentCategories, parentCategoryJoin)
       .where(
         and(
           eq(transactions.userId, userId),
@@ -287,18 +282,19 @@ export class ReportsService {
           inMonth(month)
         )
       )
-      .groupBy(transactions.categoryId, categories.name)
+      .groupBy(topCategory.id, topCategory.name)
       .orderBy(desc(sql`SUM(${transactions.amount})`));
 
     // 3. Fetch category expenses for previous month
     const prevMonthExpenses = await db
       .select({
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
+        categoryId: topCategory.id,
+        categoryName: topCategory.name,
         amount: sql<string>`COALESCE(SUM(${transactions.amount}), 0)`,
       })
       .from(transactions)
       .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(parentCategories, parentCategoryJoin)
       .where(
         and(
           eq(transactions.userId, userId),
@@ -306,7 +302,7 @@ export class ReportsService {
           inMonth(prevMonth)
         )
       )
-      .groupBy(transactions.categoryId, categories.name);
+      .groupBy(topCategory.id, topCategory.name);
 
     const prevMap = new Map<string, bigint>();
     for (const p of prevMonthExpenses) {
