@@ -12,6 +12,15 @@ export const createTransactionSchema = z
     categoryId: z.string().optional().nullable(),
     occurredOn: occurredOnSchema,
     note: z.string().max(255).optional().nullable(),
+    /** Transfer charge (e.g. bKash cash-out fee), booked as a separate expense from the source wallet */
+    fee: z.preprocess(
+      (v) => (v === '' || v === undefined || (typeof v === 'number' && Number.isNaN(v)) ? null : v),
+      z.coerce.number().min(0, 'চার্জ ০ বা তার বেশি হতে হবে').max(100_000_000).nullable().optional()
+    ),
+  })
+  .refine((data) => !data.fee || data.type === 'transfer', {
+    message: 'চার্জ শুধু ট্রান্সফারের ক্ষেত্রে দেওয়া যায়',
+    path: ['fee'],
   })
   .refine(
     (data) => {

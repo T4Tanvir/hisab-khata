@@ -5,6 +5,7 @@ import { TransactionFormModal } from '@/features/transactions';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/hooks/useTheme';
+import { BalanceToggle } from '@/hooks/usePrivacy';
 import { useLanguage } from '@/hooks/useLanguage';
 import {
   BookMarked,
@@ -81,6 +82,8 @@ export const AppLayout: React.FC = () => {
             <Plus className="h-4 w-4" />
             {t.transactions.newTransaction}
           </Button>
+          {/* সব জায়গার ব্যালেন্স দেখানো / লুকানোর গ্লোবাল বাটন */}
+          <BalanceToggle variant="block" className="mt-2" />
         </div>
 
         {/* প্রধান মেনু লিঙ্কসমূহ */}
@@ -166,6 +169,7 @@ export const AppLayout: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1">
+          <BalanceToggle />
           <Button
             variant="ghost"
             size="sm"

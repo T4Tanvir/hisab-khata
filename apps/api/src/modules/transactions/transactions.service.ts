@@ -3,6 +3,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../db/client';
 import { transactions, wallets, categories, budgets, loans, goals } from '../../db/schema';
 import { AppError } from '../../lib/errors';
+import { getTransferFeeCategoryId } from '../../db/category-tree';
+import { parentCategories, parentCategoryJoin } from '../categories/rollup';
 import {
   takaToPaisa,
   monthDateRange,
@@ -58,7 +60,10 @@ function selectTransactionsWithJoins() {
       categoryId: transactions.categoryId,
       categoryName: categories.name,
       categoryShortLabel: categories.shortLabel,
-      categoryColor: categories.color,
+      // A sub-category is shown in its main category's colour
+      categoryColor: sql<number | null>`COALESCE(${parentCategories.color}, ${categories.color})`,
+      parentCategoryId: categories.parentId,
+      parentCategoryName: parentCategories.name,
       occurredOn: transactions.occurredOn,
       note: transactions.note,
       recurringRuleId: transactions.recurringRuleId,
@@ -74,6 +79,7 @@ function selectTransactionsWithJoins() {
     .innerJoin(wallets, eq(transactions.walletId, wallets.id))
     .leftJoin(toWallets, eq(transactions.toWalletId, toWallets.id))
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .leftJoin(parentCategories, parentCategoryJoin)
     .leftJoin(loans, eq(transactions.loanId, loans.id))
     .leftJoin(goals, eq(transactions.goalId, goals.id));
 }
@@ -104,7 +110,10 @@ export class TransactionsService {
     }
 
     if (filters.categoryId) {
-      whereConditions.push(eq(transactions.categoryId, filters.categoryId));
+      // A main category also matches the transactions of its sub-categories
+      whereConditions.push(
+        or(eq(transactions.categoryId, filters.categoryId), eq(categories.parentId, filters.categoryId))!
+      );
     }
 
     if (filters.walletId) {
@@ -208,23 +217,48 @@ export class TransactionsService {
 
     await this.assertValidShape(userId, shape, null);
 
-    const [created] = await db
-      .insert(transactions)
-      .values({
+    const note = input.note?.trim() || null;
+    const fee = shape.type === 'transfer' && input.fee && input.fee > 0 ? takaToPaisa(input.fee) : 0n;
+
+    // A transfer with a fee is stored as two rows written together: the transfer
+    // itself and an ordinary expense for the charge, paid from the source wallet.
+    const { createdId, feeCategoryId } = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(transactions)
+        .values({
+          userId,
+          ...shape,
+          amount: takaToPaisa(input.amount),
+          occurredOn: input.occurredOn,
+          note,
+        })
+        .returning({ id: transactions.id });
+
+      if (fee <= 0n) return { createdId: created.id, feeCategoryId: null };
+
+      const categoryId = await getTransferFeeCategoryId(userId, tx);
+      await tx.insert(transactions).values({
         userId,
-        ...shape,
-        amount: takaToPaisa(input.amount),
+        type: 'expense',
+        walletId: shape.walletId,
+        toWalletId: null,
+        categoryId,
+        amount: fee,
         occurredOn: input.occurredOn,
-        note: input.note?.trim() || null,
-      })
-      .returning({ id: transactions.id });
+        // No auto-generated text (it would be stuck in one language); the category says what it is
+        note,
+      });
+      return { createdId: created.id, feeCategoryId: categoryId };
+    });
 
     const budgetAlert =
       shape.type === 'expense' && shape.categoryId
         ? await this.checkBudget(userId, shape.categoryId, input.occurredOn)
-        : null;
+        : feeCategoryId
+          ? await this.checkBudget(userId, feeCategoryId, input.occurredOn)
+          : null;
 
-    const fullTx = await this.getTransactionById(userId, created.id);
+    const fullTx = await this.getTransactionById(userId, createdId);
 
     return { transaction: fullTx!, budgetAlert };
   }
@@ -397,12 +431,21 @@ export class TransactionsService {
     occurredOn: string
   ): Promise<BudgetAlert | null> {
     const month = occurredOn.slice(0, 7);
+
+    // Budgets live on main categories: a sub-category counts towards its parent's budget
+    const [booked] = await db
+      .select({ parentId: categories.parentId })
+      .from(categories)
+      .where(and(eq(categories.id, categoryId), eq(categories.userId, userId)))
+      .limit(1);
+    const budgetCategoryId = booked?.parentId ?? categoryId;
+
     const [budgetRecord] = await db
       .select({ amount: budgets.amount, categoryName: categories.name })
       .from(budgets)
       .innerJoin(categories, eq(budgets.categoryId, categories.id))
       .where(
-        and(eq(budgets.userId, userId), eq(budgets.categoryId, categoryId), eq(budgets.month, month))
+        and(eq(budgets.userId, userId), eq(budgets.categoryId, budgetCategoryId), eq(budgets.month, month))
       )
       .limit(1);
 
@@ -411,10 +454,11 @@ export class TransactionsService {
     const [spentRes] = await db
       .select({ total: sql<string>`COALESCE(SUM(${transactions.amount}), 0)` })
       .from(transactions)
+      .innerJoin(categories, eq(transactions.categoryId, categories.id))
       .where(
         and(
           eq(transactions.userId, userId),
-          eq(transactions.categoryId, categoryId),
+          or(eq(categories.id, budgetCategoryId), eq(categories.parentId, budgetCategoryId)),
           eq(transactions.type, 'expense'),
           inMonth(month)
         )
@@ -427,7 +471,7 @@ export class TransactionsService {
 
     const exceeded = percentage >= 100;
     return {
-      categoryId,
+      categoryId: budgetCategoryId,
       categoryName: budgetRecord.categoryName,
       budgetAmount: budgetRecord.amount.toString(),
       spentAmount: totalSpent.toString(),

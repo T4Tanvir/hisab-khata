@@ -12,6 +12,7 @@ import {
 import { useCreateLoanPayment } from './hooks';
 import { useWallets } from '../wallets/hooks';
 import { useLanguage } from '@/hooks/useLanguage';
+import { usePrivacy } from '@/hooks/usePrivacy';
 import { Money } from '@/components/Money';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,7 @@ export const LoanPaymentModal: React.FC<LoanPaymentModalProps> = ({
   loan,
 }) => {
   const { t, language, formatAmount } = useLanguage();
+  const { maskIfHidden } = usePrivacy();
   const { data: wallets = NO_WALLETS } = useWallets();
   const paymentMutation = useCreateLoanPayment();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -178,7 +180,7 @@ export const LoanPaymentModal: React.FC<LoanPaymentModalProps> = ({
             </option>
             {wallets.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.name} ({t.common.balance}: {formatAmount(w.currentBalance)})
+                {w.name} ({t.common.balance}: {maskIfHidden(formatAmount(w.currentBalance))})
               </option>
             ))}
           </select>

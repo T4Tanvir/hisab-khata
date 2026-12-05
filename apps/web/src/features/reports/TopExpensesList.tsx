@@ -4,6 +4,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { Money } from '@/components/Money';
 import { CategoryChip } from '@/components/CategoryChip';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { categoryPath } from '../categories/tree';
 
 interface TopExpensesListProps {
   expenses: Transaction[];
@@ -24,7 +25,7 @@ export const TopExpensesList: React.FC<TopExpensesListProps> = ({ expenses }) =>
         ) : (
           <ol className="divide-y divide-border/50">
             {expenses.map((tx) => {
-              const category = tx.categoryName || t.transactions.uncategorized;
+              const category = categoryPath(tx.categoryName, tx.parentCategoryName) || t.transactions.uncategorized;
               return (
                 <li key={tx.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                   <CategoryChip

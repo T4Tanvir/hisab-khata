@@ -1,7 +1,35 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { wallets, transactions, recurringRules } from '../../db/schema';
-import { takaToPaisa, type CreateWalletInput, type UpdateWalletInput } from '@hisab/shared';
+import {
+  takaToPaisa,
+  type CreateWalletInput,
+  type Transaction,
+  type UpdateWalletInput,
+  type Wallet,
+  type WalletStatement,
+} from '@hisab/shared';
+import { transactionsService } from '../transactions/transactions.service';
+
+/** Signed effect of a transaction on one wallet, in paisa (same rules as the balance formula). */
+function walletDelta(t: Transaction, walletId: string): bigint {
+  const amount = BigInt(t.amount);
+  switch (t.type) {
+    case 'income':
+    case 'loan_in':
+      return t.walletId === walletId ? amount : 0n;
+    case 'expense':
+    case 'loan_out':
+    case 'saving':
+      return t.walletId === walletId ? -amount : 0n;
+    case 'transfer':
+      if (t.walletId === walletId) return -amount;
+      if (t.toWalletId === walletId) return amount;
+      return 0n;
+    default:
+      return 0n;
+  }
+}
 
 export class WalletsService {
   /**
@@ -74,6 +102,37 @@ export class WalletsService {
         updatedAt: w.updatedAt.toISOString(),
       };
     });
+  }
+
+  /**
+   * Every transaction that touched a wallet (newest first) with its effect and
+   * the running balance right after it. Works for archived wallets too.
+   */
+  async getWalletStatement(userId: string, walletId: string): Promise<WalletStatement | null> {
+    const all = await this.getUserWallets(userId, { includeArchived: true });
+    const wallet = all.find((w) => w.id === walletId);
+    if (!wallet) return null;
+
+    const txs = await transactionsService.getTransactions(userId, { walletId, limit: 1_000_000 });
+
+    let running = BigInt(wallet.currentBalance);
+    let totalIn = 0n;
+    let totalOut = 0n;
+    const entries = txs.map((transaction) => {
+      const delta = walletDelta(transaction, walletId);
+      const balanceAfter = running;
+      running -= delta;
+      if (delta > 0n) totalIn += delta;
+      else totalOut -= delta;
+      return { transaction, delta: delta.toString(), balanceAfter: balanceAfter.toString() };
+    });
+
+    return {
+      wallet: wallet as Wallet,
+      entries,
+      totalIn: totalIn.toString(),
+      totalOut: totalOut.toString(),
+    };
   }
 
   async getWalletById(userId: string, walletId: string) {

@@ -16,6 +16,24 @@ walletsRoutes.get('/', async (c) => {
   return c.json({ data: wallets });
 });
 
+// GET /api/wallets/:id/statement - Wallet transactions with running balance
+walletsRoutes.get('/:id/statement', async (c) => {
+  const user = c.get('user');
+  const statement = await walletsService.getWalletStatement(user.id, c.req.param('id'));
+  if (!statement) {
+    return c.json(
+      {
+        error: {
+          code: 'WALLET_NOT_FOUND',
+          message: 'ওয়ালেটটি খুঁজে পাওয়া যায়নি',
+        },
+      },
+      404
+    );
+  }
+  return c.json({ data: statement });
+});
+
 // POST /api/wallets - Create a new wallet
 walletsRoutes.post('/', validateBody(createWalletSchema), async (c) => {
   const user = c.get('user');

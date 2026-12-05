@@ -1,7 +1,8 @@
-import { and, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { budgets, categories, transactions } from '../../db/schema';
 import { AppError } from '../../lib/errors';
+import { parentCategories, parentCategoryJoin, topCategory } from '../categories/rollup';
 import {
   takaToPaisa,
   getDhakaMonth,
@@ -58,7 +59,7 @@ export class BudgetsService {
       }
     }
 
-    // 2. Fetch all active expense categories for this user
+    // 2. Fetch all active main expense categories (budgets are set on main categories only)
     const expenseCategories = await db
       .select()
       .from(categories)
@@ -66,7 +67,8 @@ export class BudgetsService {
         and(
           eq(categories.userId, userId),
           eq(categories.type, 'expense'),
-          eq(categories.archived, false)
+          eq(categories.archived, false),
+          isNull(categories.parentId)
         )
       )
       .orderBy(categories.name);
@@ -86,13 +88,15 @@ export class BudgetsService {
       budgetMap.set(b.categoryId, b);
     }
 
-    // 4. Fetch actual spent amounts per category in this month
+    // 4. Fetch actual spent amounts per main category in this month (sub-categories roll up)
     const categorySpent = await db
       .select({
-        categoryId: transactions.categoryId,
+        categoryId: topCategory.id,
         totalSpent: sql<string>`COALESCE(SUM(${transactions.amount}), 0)`,
       })
       .from(transactions)
+      .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(parentCategories, parentCategoryJoin)
       .where(
         and(
           eq(transactions.userId, userId),
@@ -101,7 +105,7 @@ export class BudgetsService {
           lt(transactions.occurredOn, monthDateRange(month).end)
         )
       )
-      .groupBy(transactions.categoryId);
+      .groupBy(topCategory.id);
 
     const spentMap = new Map<string, bigint>();
     for (const s of categorySpent) {
@@ -217,6 +221,9 @@ export class BudgetsService {
 
     if (!cat) {
       throw new AppError('ক্যাটাগরিটি সঠিক নয় বা খরচ ধরণের নয়');
+    }
+    if (cat.parentId) {
+      throw new AppError('বাজেট শুধু মূল ক্যাটাগরিতে দেওয়া যায়, সাব-ক্যাটাগরিতে নয়।');
     }
 
     // Upsert. Amount 0 is stored (not deleted) so the month stays "initialised" and

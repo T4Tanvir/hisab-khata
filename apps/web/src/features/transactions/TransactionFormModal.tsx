@@ -7,6 +7,7 @@ import {
   getDhakaDateDaysAgo,
   paisaToTaka,
   parseTransactionSms,
+  takaToPaisa,
   type Category,
   type CreateTransactionInput,
   type Transaction,
@@ -15,11 +16,13 @@ import {
 import { useCreateTransaction, useUpdateTransaction } from './hooks';
 import { useWallets } from '../wallets/hooks';
 import { useCategories } from '../categories/hooks';
+import { CategoryPicker } from '../categories/CategoryPicker';
+import { usePrivacy } from '@/hooks/usePrivacy';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AlertCircle, Check, Sparkles, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Sparkles, CheckCircle2 } from 'lucide-react';
 import type { BudgetAlert } from './api';
 import { useLanguage } from '@/hooks/useLanguage';
 import { localizeFieldError } from '@/lib/form-errors';
@@ -30,8 +33,14 @@ interface TransactionFormModalProps {
   onClose: () => void;
   transactionToEdit?: Transaction | null;
   defaultType?: 'expense' | 'income' | 'transfer';
+  /** New transaction: preselect this wallet (the "from" wallet of a transfer) */
+  defaultWalletId?: string | null;
   onSuccess?: (alert?: BudgetAlert | null) => void;
 }
+
+/** First main category of a type (the default pick) */
+const firstMainOfType = (categories: Category[], type: string) =>
+  categories.find((c) => c.type === type && !c.parentId) ?? categories.find((c) => c.type === type);
 
 // Stable fallbacks: a fresh `[]` on every render would retrigger effects while queries load
 const NO_WALLETS: Wallet[] = [];
@@ -47,6 +56,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   onClose,
   transactionToEdit,
   defaultType = 'expense',
+  defaultWalletId = null,
   onSuccess,
 }) => {
   const { data: activeWallets = NO_WALLETS } = useWallets();
@@ -59,7 +69,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [smsText, setSmsText] = useState('');
   const [smsFeedback, setSmsFeedback] = useState<{ success: boolean; message: string } | null>(null);
 
-  const { t, language, formatNumber } = useLanguage();
+  const { t, language, formatNumber, formatAmount } = useLanguage();
+  const { maskIfHidden } = usePrivacy();
   const isEditing = Boolean(transactionToEdit);
   // e.g. a goal contribution ('saving'): amount/date/note/wallet are editable but
   // the type is locked and it has no category.
@@ -101,6 +112,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       categoryId: null,
       occurredOn: getDhakaDate(),
       note: '',
+      fee: null,
     },
   });
 
@@ -108,6 +120,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const selectedWalletId = watch('walletId');
   const selectedCategoryId = watch('categoryId');
   const selectedOccurredOn = watch('occurredOn');
+  const enteredAmount = watch('amount');
+  const enteredFee = watch('fee');
 
   // Reset or populate the form only when the modal opens (or the edited item changes).
   // Wallet/category lists are deliberately NOT dependencies: a background refetch
@@ -125,19 +139,21 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         categoryId: transactionToEdit.categoryId || null,
         occurredOn: transactionToEdit.occurredOn,
         note: transactionToEdit.note || '',
+        fee: null,
       });
     } else {
       reset({
         type: defaultType,
         amount: '' as any,
-        walletId: '',
+        walletId: defaultWalletId ?? '',
         toWalletId: null,
         categoryId: null,
         occurredOn: getDhakaDate(),
         note: '',
+        fee: null,
       });
     }
-  }, [isOpen, transactionToEdit, defaultType, reset]);
+  }, [isOpen, transactionToEdit, defaultType, defaultWalletId, reset]);
 
   // For a new transaction, fill in a default wallet/category once the lists are
   // available — only into fields that are still empty.
@@ -148,8 +164,12 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     if (!getValues('walletId') && activeWallets[0]) {
       setValue('walletId', activeWallets[0].id);
     }
+    if (type === 'transfer' && !getValues('toWalletId')) {
+      const other = activeWallets.find((w) => w.id !== getValues('walletId'));
+      if (other) setValue('toWalletId', other.id);
+    }
     if (type !== 'transfer' && !getValues('categoryId')) {
-      const firstCategory = categories.find((c) => c.type === type);
+      const firstCategory = firstMainOfType(categories, type);
       if (firstCategory) setValue('categoryId', firstCategory.id);
     }
   }, [isOpen, isEditing, activeWallets, categories, getValues, setValue]);
@@ -173,7 +193,28 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   }, [activeWallets, transactionToEdit, t]);
 
   // Categories filtered by the selected transaction type
-  const availableCategories = categories.filter((c) => c.type === selectedType);
+  const availableCategories = useMemo(
+    () => categories.filter((c) => c.type === selectedType),
+    [categories, selectedType]
+  );
+
+  /** "bKash (৳ 4,500)" — the balance is masked while balances are hidden */
+  const walletOptionLabel = (w: Wallet) =>
+    w.currentBalance !== undefined ? `${w.name} (${maskIfHidden(formatAmount(w.currentBalance))})` : w.name;
+
+  // Soft warning (never blocks saving): the transfer + fee is more than the source wallet holds
+  const sourceWallet = activeWallets.find((w) => w.id === selectedWalletId);
+  const overdraft = useMemo(() => {
+    if (isEditing || selectedType !== 'transfer' || !sourceWallet) return false;
+    const amount = Number(enteredAmount);
+    const fee = Number(enteredFee) || 0;
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    try {
+      return takaToPaisa(amount + fee) > BigInt(sourceWallet.currentBalance);
+    } catch {
+      return false;
+    }
+  }, [isEditing, selectedType, sourceWallet, enteredAmount, enteredFee]);
 
   const handleParseSms = () => {
     setSmsFeedback(null);
@@ -193,20 +234,26 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     setValue('toWalletId', null);
     setValue('amount', parsed.amount as any, { shouldValidate: true });
     setValue('note', parsed.note, { shouldValidate: true });
+    // Only a transfer (e.g. Cash Out) carries its fee into the form
+    setValue('fee', parsed.type === 'transfer' && parsed.fee ? parsed.fee : null);
     if (parsed.date) {
       setValue('occurredOn', parsed.date, { shouldValidate: true });
     }
 
-    // A category auto-filled for the previous type (e.g. an expense category) is
-    // wrong once the SMS switches the type — reset it to the parsed type's first category.
-    const currentCategory = categories.find((c) => c.id === getValues('categoryId'));
-    if (
-      parsed.type !== previousType ||
-      !currentCategory ||
-      currentCategory.type !== parsed.type
-    ) {
-      const firstOfType = categories.find((c) => c.type === parsed.type);
-      setValue('categoryId', firstOfType?.id || null, { shouldValidate: true });
+    if (parsed.type === 'transfer') {
+      setValue('categoryId', null);
+    } else {
+      // A category auto-filled for the previous type (e.g. an expense category) is
+      // wrong once the SMS switches the type — reset it to the parsed type's first category.
+      const currentCategory = categories.find((c) => c.id === getValues('categoryId'));
+      if (
+        parsed.type !== previousType ||
+        !currentCategory ||
+        currentCategory.type !== parsed.type
+      ) {
+        const firstOfType = firstMainOfType(categories, parsed.type);
+        setValue('categoryId', firstOfType?.id || null, { shouldValidate: true });
+      }
     }
 
     // Try to auto-select matching wallet (bKash, Nagad, Rocket, Bank)
@@ -220,8 +267,19 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       return false;
     });
 
-    if (matchedWallet) {
-      setValue('walletId', matchedWallet.id, { shouldValidate: true });
+    // A Cash Out with no wallet named after the provider: fall back to the first mobile wallet
+    const sourceForTransfer =
+      matchedWallet ?? (parsed.type === 'transfer' ? activeWallets.find((w) => w.type === 'mobile') : undefined);
+    if (sourceForTransfer) {
+      setValue('walletId', sourceForTransfer.id, { shouldValidate: true });
+    }
+
+    // Cash Out: the money lands in cash in hand
+    if (parsed.type === 'transfer') {
+      const fromId = getValues('walletId');
+      const cash =
+        activeWallets.find((w) => w.type === 'cash' && w.id !== fromId) ?? activeWallets.find((w) => w.id !== fromId);
+      setValue('toWalletId', cash?.id ?? null, { shouldValidate: true });
     }
 
     setSmsFeedback({
@@ -250,7 +308,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 note: data.note,
               },
             })
-          : await createTx.mutateAsync(data);
+          : await createTx.mutateAsync({ ...data, fee: data.type === 'transfer' ? data.fee : null });
 
       // The modal closes right away, so the parent page shows any budget warning
       onSuccess?.(res.budgetAlert ?? null);
@@ -289,9 +347,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               type="button"
               onClick={() => {
                 setValue('type', 'expense');
-                const cat = categories.find((c) => c.type === 'expense');
+                const cat = firstMainOfType(categories, 'expense');
                 setValue('categoryId', cat?.id || null);
                 setValue('toWalletId', null);
+                setValue('fee', null);
               }}
               className={`py-2 text-xs sm:text-sm font-bold rounded-lg transition-all ${
                 selectedType === 'expense'
@@ -305,9 +364,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               type="button"
               onClick={() => {
                 setValue('type', 'income');
-                const cat = categories.find((c) => c.type === 'income');
+                const cat = firstMainOfType(categories, 'income');
                 setValue('categoryId', cat?.id || null);
                 setValue('toWalletId', null);
+                setValue('fee', null);
               }}
               className={`py-2 text-xs sm:text-sm font-bold rounded-lg transition-all ${
                 selectedType === 'income'
@@ -432,39 +492,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {t.transactions.categoryLabel}
             </Label>
-            <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1 border rounded-xl bg-card">
-              {availableCategories.length === 0 ? (
-                <p className="text-xs text-muted-foreground p-2">{t.transactions.noCategoriesCreated}</p>
-              ) : (
-                availableCategories.map((c) => {
-                  const isSelected = selectedCategoryId === c.id;
-                  return (
-                    <button
-                      type="button"
-                      key={c.id}
-                      onClick={() => setValue('categoryId', c.id, { shouldValidate: true })}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${
-                        isSelected
-                          ? 'border-primary bg-primary/10 text-primary font-bold shadow-sm ring-1 ring-primary'
-                          : 'border-border/60 bg-muted/30 text-foreground hover:bg-accent'
-                      }`}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: `var(--c${c.color || 1})` }}
-                      />
-                      <span>{c.name}</span>
-                      {c.shortLabel && (
-                        <span className="text-[10px] text-muted-foreground">
-                          ({c.shortLabel})
-                        </span>
-                      )}
-                      {isSelected && <Check className="h-3 w-3 ml-0.5 text-primary" />}
-                    </button>
-                  );
-                })
-              )}
-            </div>
+            <CategoryPicker
+              categories={availableCategories}
+              value={selectedCategoryId}
+              onChange={(id) => setValue('categoryId', id, { shouldValidate: true })}
+            />
             {errors.categoryId && (
               <p className="text-xs text-destructive">
                 {localizeFieldError(errors.categoryId, t.form.categoryRequired, language)}
@@ -486,7 +518,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             >
               {wallets.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.name}
+                  {walletOptionLabel(w)}
                 </option>
               ))}
             </select>
@@ -512,7 +544,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   .filter((w) => w.id !== selectedWalletId)
                   .map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name}
+                      {walletOptionLabel(w)}
                     </option>
                   ))}
               </select>
@@ -524,6 +556,42 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* ট্রান্সফার চার্জ (bKash cash-out fee ইত্যাদি) — শুধু নতুন ট্রান্সফারে */}
+        {selectedType === 'transfer' && !isEditing && (
+          <div className="space-y-1.5">
+            <Label htmlFor="fee" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t.transactions.feeLabel}
+            </Label>
+            <Input
+              id="fee"
+              type="number"
+              step="any"
+              min="0"
+              placeholder="0.00"
+              {...register('fee')}
+              className="h-10 text-sm bg-card font-mono"
+            />
+            <p className="text-[11px] text-muted-foreground">{t.transactions.feeHint}</p>
+            {errors.fee && (
+              <p className="text-xs text-destructive">
+                {localizeFieldError(errors.fee, t.form.invalidNumber, language)}
+              </p>
+            )}
+          </div>
+        )}
+
+        {overdraft && sourceWallet && (
+          <div className="flex items-start gap-2 p-2.5 text-xs rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+            <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+            <span>
+              {interpolate(t.transactions.overdraftWarning, {
+                wallet: sourceWallet.name,
+                balance: maskIfHidden(formatAmount(sourceWallet.currentBalance)),
+              })}
+            </span>
+          </div>
+        )}
 
         {/* তারিখ (Date Picker & Quick Buttons) */}
         <div className="space-y-1.5">

@@ -10,6 +10,7 @@ import { BudgetsPage } from '@/pages/BudgetsPage';
 import { GoalsPage } from '@/pages/GoalsPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { AccountsPage } from '@/pages/AccountsPage';
+import { WalletStatementPage } from '@/pages/WalletStatementPage';
 import { LoansPage } from '@/pages/LoansPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { SignupPage } from '@/pages/SignupPage';
@@ -70,6 +71,7 @@ export const router = createBrowserRouter([
       { path: '/goals', element: <GoalsPage /> },
       { path: '/reports', element: <ReportsPage /> },
       { path: '/accounts', element: <AccountsPage /> },
+      { path: '/accounts/:walletId', element: <WalletStatementPage /> },
       { path: '/loans', element: <LoansPage /> },
     ],
   },

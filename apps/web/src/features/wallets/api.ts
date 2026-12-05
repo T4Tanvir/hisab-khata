@@ -1,5 +1,5 @@
 import { api } from '@/lib/api-client';
-import type { Wallet, CreateWalletInput, UpdateWalletInput } from '@hisab/shared';
+import type { Wallet, WalletStatement, CreateWalletInput, UpdateWalletInput } from '@hisab/shared';
 
 export const getWallets = async (): Promise<Wallet[]> => {
   const res = await api.get<{ data: Wallet[] }>('/wallets');
@@ -22,5 +22,10 @@ export const deleteWallet = async (
   const res = await api.delete<{
     data: { success: boolean; archived: boolean; message: string };
   }>(`/wallets/${id}`);
+  return res.data;
+};
+
+export const getWalletStatement = async (id: string): Promise<WalletStatement> => {
+  const res = await api.get<{ data: WalletStatement }>(`/wallets/${id}/statement`);
   return res.data;
 };

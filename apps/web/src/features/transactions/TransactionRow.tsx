@@ -89,6 +89,9 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
             ) : (
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm sm:text-base text-foreground truncate">
+                  {transaction.parentCategoryName && (
+                    <span className="text-muted-foreground font-medium">{transaction.parentCategoryName} › </span>
+                  )}
                   {transaction.categoryName || t.transactions.uncategorized}
                 </span>
                 {transaction.categoryShortLabel && (

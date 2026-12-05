@@ -29,15 +29,44 @@ describe('SMS Transaction Parser (@hisab/shared)', () => {
     assert.strictEqual(result.trxId, '8L12M9Q1');
   });
 
-  it('parses bKash Cash Out SMS (Expense)', () => {
+  it('parses bKash Cash Out SMS as a transfer with its fee', () => {
     const sms = 'Cash Out Tk 2,000.00 to 01987654321 successful. Fee Tk 29.80. Balance Tk 2,120.20. TrxID 7J6H5G4F at 08/11/2026 12:00';
     const result = parseTransactionSms(sms);
 
     assert.ok(result);
     assert.strictEqual(result.provider, 'bKash');
-    assert.strictEqual(result.type, 'expense');
+    assert.strictEqual(result.type, 'transfer');
     assert.strictEqual(result.amount, 2000);
+    assert.strictEqual(result.fee, 29.8);
     assert.strictEqual(result.trxId, '7J6H5G4F');
+  });
+
+  it('keeps bKash Send Money as an expense and reads its fee', () => {
+    const sms = 'Send Money Tk 500.00 to 01812345678 successful. Fee Tk 5.00. Balance Tk 1,615.20. TrxID 6F5D4S3A at 08/11/2026 10:00';
+    const result = parseTransactionSms(sms);
+
+    assert.ok(result);
+    assert.strictEqual(result.type, 'expense');
+    assert.strictEqual(result.fee, 5);
+  });
+
+  it('omits a zero fee', () => {
+    const sms = 'Payment Tk 450.00 to Shawarma House successful. Fee Tk 0.00. Balance Tk 4,970.50. TrxID 8L12M9Q1 at 08/11/2026 20:15';
+    const result = parseTransactionSms(sms);
+
+    assert.ok(result);
+    assert.strictEqual(result.fee, undefined);
+  });
+
+  it('parses Nagad Cash Out SMS as a transfer with its fee', () => {
+    const sms = 'Cash Out. Amount: Tk 1,000.00 Fee: Tk 15.00 Balance: Tk 3,500.00 TxnID: 88FF2211 Date: 08/11/2026 11:00';
+    const result = parseTransactionSms(sms);
+
+    assert.ok(result);
+    assert.strictEqual(result.provider, 'Nagad');
+    assert.strictEqual(result.type, 'transfer');
+    assert.strictEqual(result.amount, 1000);
+    assert.strictEqual(result.fee, 15);
   });
 
   it('parses Nagad Payment SMS (Expense)', () => {
