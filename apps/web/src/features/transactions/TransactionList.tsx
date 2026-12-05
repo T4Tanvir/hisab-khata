@@ -4,6 +4,7 @@ import { TransactionRow } from './TransactionRow';
 import { useLanguage } from '@/hooks/useLanguage';
 import { interpolate } from '@/i18n/interpolate';
 import { Button } from '@/components/ui/button';
+import { Money } from '@/components/Money';
 import { Receipt, Plus } from 'lucide-react';
 
 interface TransactionListProps {
@@ -31,8 +32,19 @@ export const TransactionList: React.FC<TransactionListProps> = ({
       list.push(tx);
       map.set(tx.occurredOn, list);
     }
-    // Return sorted by date desc
-    return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+    // Sorted by date desc, with the day's income and expense totals (paisa).
+    // Transfers only move money between the user's own accounts, so they count in neither.
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([date, items]) => {
+        let expense = 0n;
+        let income = 0n;
+        for (const tx of items) {
+          if (tx.type === 'expense') expense += BigInt(tx.amount);
+          else if (tx.type === 'income') income += BigInt(tx.amount);
+        }
+        return { date, items, expense, income };
+      });
   }, [transactions]);
 
   if (isLoading) {
@@ -81,17 +93,31 @@ export const TransactionList: React.FC<TransactionListProps> = ({
 
   return (
     <div className="space-y-6">
-      {groupedByDate.map(([date, items]) => {
+      {groupedByDate.map(({ date, items, expense, income }) => {
         return (
           <div key={date} className="space-y-2.5">
-            {/* তারিখ হেডার */}
-            <div className="flex items-center justify-between px-1">
+            {/* তারিখ হেডার: দিনের মোট খরচ, আয় আর লেনদেনের সংখ্যা */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
               <h4 className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
                 {formatDateStr(date)}
               </h4>
-              <span className="text-xs text-muted-foreground/75 font-mono">
-                {interpolate(t.transactions.dayCount, { count: formatNumber(items.length) })}
-              </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                {expense > 0n && (
+                  <span className="text-muted-foreground">
+                    {t.transactions.typeExpense}{' '}
+                    <Money amount={expense} type="expense" className="text-sm font-bold" />
+                  </span>
+                )}
+                {income > 0n && (
+                  <span className="text-muted-foreground">
+                    {t.transactions.typeIncome}{' '}
+                    <Money amount={income} type="income" className="text-sm font-bold" />
+                  </span>
+                )}
+                <span className="text-muted-foreground/75 font-mono">
+                  {interpolate(t.transactions.dayCount, { count: formatNumber(items.length) })}
+                </span>
+              </div>
             </div>
 
             {/* ঐ তারিখের লেনদেনের তালিকা */}

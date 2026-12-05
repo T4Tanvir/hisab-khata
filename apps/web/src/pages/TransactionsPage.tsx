@@ -20,6 +20,9 @@ import { ConfirmationModal } from '@/components/ui/ConfirmationModal';
 import { Plus, ArrowDownLeft, ArrowUpRight, PiggyBank, AlertCircle } from 'lucide-react';
 import type { BudgetAlert, TransactionTypeFilter } from '@/features/transactions';
 
+/** Max transactions loaded for one month (the API allows up to 1000) */
+const MONTH_LIST_LIMIT = 1000;
+
 export const TransactionsPage: React.FC = () => {
   const { t, formatDateStr } = useLanguage();
   const currentMonth = getDhakaMonth();
@@ -53,6 +56,8 @@ export const TransactionsPage: React.FC = () => {
     walletId: selectedWalletId,
     categoryId: selectedCategoryId,
     q: debouncedSearch || undefined,
+    // The whole month, not just the newest 50 (that cut off the first days and their day totals)
+    limit: MONTH_LIST_LIMIT,
   });
 
   const deleteTx = useDeleteTransaction();
