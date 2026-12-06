@@ -17,7 +17,7 @@ import { useLoanSummary } from '@/features/loans';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { BalanceToggle } from '@/hooks/usePrivacy';
+import { BalanceToggle, usePrivacy, MASKED_AMOUNT } from '@/hooks/usePrivacy';
 import { Money } from '@/components/Money';
 import {
   Calendar,
@@ -54,6 +54,7 @@ const CATEGORY_COLORS: Record<number, string> = {
 export const DashboardPage: React.FC = () => {
   const { data: session } = useSession();
   const { language, t, formatMonthStr } = useLanguage();
+  const { hidden: amountsHidden } = usePrivacy();
   const currentMonth = getDhakaMonth();
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
   const [isRecurringModalOpen, setIsRecurringModalOpen] = useState(false);
@@ -118,13 +119,13 @@ export const DashboardPage: React.FC = () => {
             <div className="space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                 {t.dashboard.totalBalance}
-                <BalanceToggle className="-my-2 h-7 w-7" />
+                <BalanceToggle scope="balance" className="-my-2 h-7 w-7" />
               </p>
               <div className="text-xl sm:text-2xl font-bold font-mono text-foreground">
                 {isLoading ? (
                   <span className="text-muted-foreground text-sm">{t.common.loading}</span>
                 ) : (
-                  <Money amount={summary?.totalBalance || '0'} sensitive />
+                  <Money amount={summary?.totalBalance || '0'} balance />
                 )}
               </div>
             </div>
@@ -360,7 +361,9 @@ export const DashboardPage: React.FC = () => {
                       </Pie>
                       <Tooltip
                         formatter={(val: any) => [
-                          language === 'bn'
+                          amountsHidden
+                            ? MASKED_AMOUNT
+                            : language === 'bn'
                             ? `৳${toBengaliDigits(Number(val).toLocaleString())}`
                             : `৳${Number(val).toLocaleString()}`,
                           t.common.expense,

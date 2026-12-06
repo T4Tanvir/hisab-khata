@@ -70,7 +70,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [smsFeedback, setSmsFeedback] = useState<{ success: boolean; message: string } | null>(null);
 
   const { t, language, formatNumber, formatAmount } = useLanguage();
-  const { maskIfHidden } = usePrivacy();
+  const { maskBalanceIfHidden } = usePrivacy();
   const isEditing = Boolean(transactionToEdit);
   // e.g. a goal contribution ('saving'): amount/date/note/wallet are editable but
   // the type is locked and it has no category.
@@ -200,7 +200,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
   /** "bKash (৳ 4,500)" — the balance is masked while balances are hidden */
   const walletOptionLabel = (w: Wallet) =>
-    w.currentBalance !== undefined ? `${w.name} (${maskIfHidden(formatAmount(w.currentBalance))})` : w.name;
+    w.currentBalance !== undefined ? `${w.name} (${maskBalanceIfHidden(formatAmount(w.currentBalance))})` : w.name;
 
   // Soft warning (never blocks saving): the transfer + fee is more than the source wallet holds
   const sourceWallet = activeWallets.find((w) => w.id === selectedWalletId);
@@ -587,7 +587,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             <span>
               {interpolate(t.transactions.overdraftWarning, {
                 wallet: sourceWallet.name,
-                balance: maskIfHidden(formatAmount(sourceWallet.currentBalance)),
+                balance: maskBalanceIfHidden(formatAmount(sourceWallet.currentBalance)),
               })}
             </span>
           </div>

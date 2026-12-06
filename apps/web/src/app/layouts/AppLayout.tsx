@@ -82,7 +82,7 @@ export const AppLayout: React.FC = () => {
             <Plus className="h-4 w-4" />
             {t.transactions.newTransaction}
           </Button>
-          {/* সব জায়গার ব্যালেন্স দেখানো / লুকানোর গ্লোবাল বাটন */}
+          {/* সব জায়গার টাকার অঙ্ক দেখানো / লুকানোর গ্লোবাল বাটন */}
           <BalanceToggle variant="block" className="mt-2" />
         </div>
 

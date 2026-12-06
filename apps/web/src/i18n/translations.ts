@@ -22,8 +22,10 @@ export const translations = {
       signup: 'নতুন অ্যাকাউন্ট',
     },
     common: {
+      showAmounts: 'টাকার অঙ্ক দেখুন',
       showBalances: 'ব্যালেন্স দেখুন',
       hideBalances: 'ব্যালেন্স লুকান',
+      hideAmounts: 'টাকার অঙ্ক লুকান',
       pleaseWait: 'অপেক্ষা করুন...',
       prevMonth: 'পূর্ববর্তী মাস',
       nextMonth: 'পরবর্তী মাস',
@@ -603,8 +605,10 @@ export const translations = {
       signup: 'New Account',
     },
     common: {
-      showBalances: 'Show balances',
-      hideBalances: 'Hide balances',
+      showAmounts: 'Show amounts',
+      showBalances: 'Show balance',
+      hideBalances: 'Hide balance',
+      hideAmounts: 'Hide amounts',
       pleaseWait: 'Please wait...',
       prevMonth: 'Previous month',
       nextMonth: 'Next month',

@@ -78,9 +78,9 @@ export const WalletStatementPage: React.FC = () => {
           <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1 flex-wrap">
             {t.statement.currentBalance}
             <span className="font-bold text-foreground text-lg">
-              <Money amount={wallet.currentBalance} sensitive />
+              <Money amount={wallet.currentBalance} balance />
             </span>
-            <BalanceToggle className="h-7 w-7" />
+            <BalanceToggle scope="balance" className="h-7 w-7" />
           </p>
         </div>
         {canTransfer && (
@@ -121,7 +121,7 @@ export const WalletStatementPage: React.FC = () => {
               {t.wallets.openingBalance}
             </p>
             <p className="text-lg font-bold font-mono text-foreground">
-              <Money amount={wallet.openingBalance} sensitive />
+              <Money amount={wallet.openingBalance} balance />
             </p>
           </CardContent>
         </Card>
@@ -160,7 +160,7 @@ export const WalletStatementPage: React.FC = () => {
                   </span>
                   <span>
                     {t.statement.balanceAfter}{' '}
-                    <Money amount={balanceAfter} sensitive className="font-semibold text-foreground" />
+                    <Money amount={balanceAfter} balance className="font-semibold text-foreground" />
                   </span>
                 </div>
               </div>

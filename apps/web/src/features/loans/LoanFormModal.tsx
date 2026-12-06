@@ -42,7 +42,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = ({
 }) => {
   const isEditing = !!loan;
   const { t, language, formatAmount } = useLanguage();
-  const { maskIfHidden } = usePrivacy();
+  const { maskBalanceIfHidden } = usePrivacy();
   const { data: wallets = NO_WALLETS } = useWallets();
   const createMutation = useCreateLoan();
   const updateMutation = useUpdateLoan();
@@ -303,7 +303,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = ({
                   </option>
                   {wallets.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name} ({t.common.balance}: {maskIfHidden(formatAmount(w.currentBalance))})
+                      {w.name} ({t.common.balance}: {maskBalanceIfHidden(formatAmount(w.currentBalance))})
                     </option>
                   ))}
                 </select>

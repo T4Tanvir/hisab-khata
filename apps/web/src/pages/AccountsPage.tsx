@@ -78,9 +78,9 @@ export const AccountsPage: React.FC = () => {
           <p className="text-sm text-muted-foreground mt-0.5 flex items-center flex-wrap gap-x-1">
             {t.accounts.totalAcross}
             <span className="font-bold text-foreground text-base">
-              <Money amount={totalBalancePaisa} sensitive />
+              <Money amount={totalBalancePaisa} balance />
             </span>
-            <BalanceToggle className="h-7 w-7" />
+            <BalanceToggle scope="balance" className="h-7 w-7" />
           </p>
         </div>
 
