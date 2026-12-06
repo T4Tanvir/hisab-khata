@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { signOut, useSession } from '@/features/auth/auth-client';
 import { TransactionFormModal } from '@/features/transactions';
+import { ChangePasswordModal } from '@/features/auth/ChangePasswordModal';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/hooks/useTheme';
@@ -21,12 +22,14 @@ import {
   Sun,
   Moon,
   Globe,
+  KeyRound,
 } from 'lucide-react';
 
 export const AppLayout: React.FC = () => {
   const { data: session } = useSession();
   const navigate = useNavigate();
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { language, toggleLanguage, t } = useLanguage();
 
@@ -82,7 +85,7 @@ export const AppLayout: React.FC = () => {
             <Plus className="h-4 w-4" />
             {t.transactions.newTransaction}
           </Button>
-          {/* সব জায়গার ব্যালেন্স দেখানো / লুকানোর গ্লোবাল বাটন */}
+          {/* সব জায়গার টাকার অঙ্ক দেখানো / লুকানোর গ্লোবাল বাটন */}
           <BalanceToggle variant="block" className="mt-2" />
         </div>
 
@@ -121,6 +124,17 @@ export const AppLayout: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsPasswordOpen(true)}
+                className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-foreground"
+                title={t.auth.changePassword}
+                aria-label={t.auth.changePassword}
+              >
+                <KeyRound className="h-4 w-4" />
+              </Button>
+
               <Button
                 variant="ghost"
                 size="sm"
@@ -194,6 +208,17 @@ export const AppLayout: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
+            onClick={() => setIsPasswordOpen(true)}
+            className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-foreground"
+            title={t.auth.changePassword}
+            aria-label={t.auth.changePassword}
+          >
+            <KeyRound className="h-4 w-4" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={handleLogout}
             className="h-8 px-2 text-xs text-destructive hover:bg-destructive/10"
             title={t.nav.logout}
@@ -247,6 +272,8 @@ export const AppLayout: React.FC = () => {
         isOpen={isTxModalOpen}
         onClose={() => setIsTxModalOpen(false)}
       />
+
+      <ChangePasswordModal isOpen={isPasswordOpen} onClose={() => setIsPasswordOpen(false)} />
     </div>
   );
 };

@@ -63,7 +63,8 @@ export const transactionFilterSchema = z.object({
   categoryId: z.string().optional(),
   walletId: z.string().optional(),
   q: z.string().max(100).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  // The transactions page asks for a whole month at once (MONTH_LIST_LIMIT), so allow more than one page
+  limit: z.coerce.number().int().min(1).max(1000).default(50),
   cursor: z.string().optional(),
 });
 

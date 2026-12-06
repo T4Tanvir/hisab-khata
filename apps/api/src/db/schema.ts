@@ -163,6 +163,10 @@ export const transactions = pgTable(
     note: text('note'),
     recurringRuleId: text('recurring_rule_id'),
     goalId: text('goal_id'),
+    // The entry that created this one: a transfer's fee expense points at the transfer.
+    // NO ACTION (checked at the end of the statement): the transfer can't be deleted while
+    // the fee exists, but deleting a user still removes both in one cascade.
+    sourceTransactionId: text('source_transaction_id').references((): AnyPgColumn => transactions.id),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -170,7 +174,38 @@ export const transactions = pgTable(
     index('tx_user_date_idx').on(table.userId, table.occurredOn),
     index('tx_user_cat_date_idx').on(table.userId, table.categoryId, table.occurredOn),
     index('tx_loan_idx').on(table.loanId),
+    index('tx_source_idx').on(table.sourceTransactionId),
   ]
+);
+
+/**
+ * Saved presets for one-tap entry ("Rickshaw ৳50"). Amount is optional.
+ * Wallet and category links are NO ACTION: a wallet or category that a template uses
+ * can't be deleted until the template is (the services say so first), while deleting
+ * a user still removes everything in one cascade.
+ */
+export const transactionTemplates = pgTable(
+  'transaction_templates',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['income', 'expense', 'transfer'] }).notNull(),
+    amount: bigint('amount', { mode: 'bigint' }), // null: asked for on use
+    walletId: text('wallet_id')
+      .notNull()
+      .references(() => wallets.id),
+    toWalletId: text('to_wallet_id').references(() => wallets.id),
+    categoryId: text('category_id').references(() => categories.id),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('templates_user_idx').on(table.userId)]
 );
 
 export const budgets = pgTable(

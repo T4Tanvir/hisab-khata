@@ -14,13 +14,14 @@ export function useCategories(type?: CategoryType) {
   });
 }
 
-// Category name/colour is embedded in transactions, budgets, recurring rules and reports
+// Category name/colour is embedded in transactions, budgets, recurring rules, reports and templates
 function invalidateCategoryConsumers(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['transactions'] });
   qc.invalidateQueries({ queryKey: ['budgets'] });
   qc.invalidateQueries({ queryKey: ['recurring'] });
   qc.invalidateQueries({ queryKey: ['reports'] });
   qc.invalidateQueries({ queryKey: ['wallets', 'statement'] });
+  qc.invalidateQueries({ queryKey: ['templates'] });
 }
 
 export function useCreateCategory() {

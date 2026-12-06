@@ -7,18 +7,25 @@ import {
   TransactionFilters,
   TransactionFormModal,
   BudgetAlertBanner,
+  prefillFromTransaction,
+  type TransactionPrefill,
 } from '@/features/transactions';
+import { QuickAddBar } from '@/features/templates';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useWallets } from '@/features/wallets';
 import { useCategories } from '@/features/categories';
 import { getDhakaMonth, type Transaction } from '@hisab/shared';
 import { useLanguage } from '@/hooks/useLanguage';
+import { localizeApiError } from '@/lib/api-errors';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/Money';
 import { ConfirmationModal } from '@/components/ui/ConfirmationModal';
 import { Plus, ArrowDownLeft, ArrowUpRight, PiggyBank, AlertCircle } from 'lucide-react';
 import type { BudgetAlert, TransactionTypeFilter } from '@/features/transactions';
+
+/** Max transactions loaded for one month (the API allows up to 1000) */
+const MONTH_LIST_LIMIT = 1000;
 
 export const TransactionsPage: React.FC = () => {
   const { t, formatDateStr } = useLanguage();
@@ -32,6 +39,8 @@ export const TransactionsPage: React.FC = () => {
   // Modals state
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [txToEdit, setTxToEdit] = useState<Transaction | null>(null);
+  // New transaction started from a copy of another one
+  const [prefill, setPrefill] = useState<TransactionPrefill | null>(null);
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [budgetToast, setBudgetToast] = useState<BudgetAlert | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -53,12 +62,27 @@ export const TransactionsPage: React.FC = () => {
     walletId: selectedWalletId,
     categoryId: selectedCategoryId,
     q: debouncedSearch || undefined,
+    // The whole month, not just the newest 50 (that cut off the first days and their day totals)
+    limit: MONTH_LIST_LIMIT,
   });
 
   const deleteTx = useDeleteTransaction();
 
   const handleEdit = (tx: Transaction) => {
+    setPrefill(null);
     setTxToEdit(tx);
+    setIsFormOpen(true);
+  };
+
+  const handleCopy = (tx: Transaction) => {
+    setTxToEdit(null);
+    setPrefill(prefillFromTransaction(tx));
+    setIsFormOpen(true);
+  };
+
+  const openNewForm = () => {
+    setTxToEdit(null);
+    setPrefill(null);
     setIsFormOpen(true);
   };
 
@@ -74,7 +98,7 @@ export const TransactionsPage: React.FC = () => {
       await deleteTx.mutateAsync(txToDelete.id);
       closeDeleteModal();
     } catch (err: any) {
-      setDeleteError(err.message || t.transactions.deleteError);
+      setDeleteError(localizeApiError(err, t, t.transactions.deleteError));
     }
   };
 
@@ -115,10 +139,7 @@ export const TransactionsPage: React.FC = () => {
         </div>
 
         <Button
-          onClick={() => {
-            setTxToEdit(null);
-            setIsFormOpen(true);
-          }}
+          onClick={openNewForm}
           className="gap-2 shadow-sm self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
@@ -203,6 +224,9 @@ export const TransactionsPage: React.FC = () => {
         </Card>
       </div>
 
+      {/* দ্রুত যোগ (টেমপ্লেট) */}
+      <QuickAddBar onBudgetAlert={(alert) => setBudgetToast(alert)} />
+
       {/* ফিল্টার বার */}
       <Card className="p-4 sm:p-5 border-border/60">
         <TransactionFilters
@@ -227,11 +251,9 @@ export const TransactionsPage: React.FC = () => {
         transactions={transactions}
         isLoading={isTxLoading}
         onEdit={handleEdit}
+        onCopy={handleCopy}
         onDelete={(tx) => setTxToDelete(tx)}
-        onAddNew={() => {
-          setTxToEdit(null);
-          setIsFormOpen(true);
-        }}
+        onAddNew={openNewForm}
       />
 
       {/* নতুন / এডিট লেনদেন মডাল */}
@@ -240,8 +262,10 @@ export const TransactionsPage: React.FC = () => {
         onClose={() => {
           setIsFormOpen(false);
           setTxToEdit(null);
+          setPrefill(null);
         }}
         transactionToEdit={txToEdit}
+        prefill={prefill}
         defaultType={formDefaultType}
         onSuccess={(alert) => setBudgetToast(alert ?? null)}
       />

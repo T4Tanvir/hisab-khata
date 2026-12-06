@@ -17,6 +17,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { Money } from '@/components/Money';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCompactTaka } from '@/lib/format-compact';
+import { usePrivacy, MASKED_AMOUNT } from '@/hooks/usePrivacy';
 
 interface SavingsBarChartProps {
   monthly: ReportMonth[];
@@ -85,6 +86,7 @@ const ChartTooltip: React.FC<TooltipProps<number, string>> = ({ active, payload 
 
 export const SavingsBarChart: React.FC<SavingsBarChartProps> = ({ monthly, currentMonth }) => {
   const { t, language, formatMonthStr } = useLanguage();
+  const { hidden } = usePrivacy();
 
   const rows: Row[] = useMemo(
     () =>
@@ -142,7 +144,7 @@ export const SavingsBarChart: React.FC<SavingsBarChartProps> = ({ monthly, curre
                 axisLine={false}
                 tickCount={5}
                 tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
-                tickFormatter={(v: number) => formatCompactTaka(Math.round(v * 100), language)}
+                tickFormatter={(v: number) => (hidden ? '••••' : formatCompactTaka(Math.round(v * 100), language))}
               />
               <ReferenceLine y={0} stroke="hsl(var(--foreground))" strokeOpacity={0.35} />
               <Tooltip cursor={{ fill: 'hsl(var(--muted))', opacity: 0.5 }} content={<ChartTooltip />} />
@@ -155,7 +157,7 @@ export const SavingsBarChart: React.FC<SavingsBarChartProps> = ({ monthly, curre
                   dataKey="savingsTaka"
                   content={(props: any) => {
                     if (props.index !== rows.length - 1 || !last) return null;
-                    const value = formatCompactTaka(last.savings, language);
+                    const value = hidden ? MASKED_AMOUNT : formatCompactTaka(last.savings, language);
                     const y = last.savingsTaka < 0 ? props.y + props.height + 14 : props.y - 6;
                     return (
                       <text

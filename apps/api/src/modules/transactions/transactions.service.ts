@@ -247,6 +247,8 @@ export class TransactionsService {
         occurredOn: input.occurredOn,
         // No auto-generated text (it would be stuck in one language); the category says what it is
         note,
+        // Linked to the transfer: the transfer can't be deleted while this fee exists
+        sourceTransactionId: created.id,
       });
       return { createdId: created.id, feeCategoryId: categoryId };
     });
@@ -344,6 +346,19 @@ export class TransactionsService {
     if (existing.loanId) {
       throw new AppError(
         'ধার-দেনার লেনদেন এখান থেকে মোছা যাবে না। অনুগ্রহ করে ধার-দেনা পেজ ব্যবহার করুন।'
+      );
+    }
+
+    // A transfer's fee entry must be deleted first
+    const [linked] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), eq(transactions.sourceTransactionId, id)));
+    if ((linked?.count ?? 0) > 0) {
+      throw new AppError(
+        'এই ট্রান্সফারের চার্জের এন্ট্রি আছে। আগে চার্জের এন্ট্রিটি মুছুন, তারপর ট্রান্সফারটি মুছতে পারবেন।',
+        409,
+        'TRANSACTION_HAS_LINKED_ENTRIES'
       );
     }
 

@@ -36,6 +36,20 @@
       "when": 1796488058660,
       "tag": "0004_category_parent",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796526095389,
+      "tag": "0005_tx_fee_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796527607746,
+      "tag": "0006_quick_add_templates",
+      "breakpoints": true
     }
   ]
 }

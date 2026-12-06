@@ -5,6 +5,7 @@ import * as schema from '../db/schema';
 import { env } from '../env';
 import { isAllowedOrigin } from '../lib/origins';
 import { seedNewUserData } from '../db/seed';
+import { PASSWORD_MIN_LENGTH } from '@hisab/shared';
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -28,6 +29,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    // Same as Better Auth's default (8), but from the shared constant so the forms match it
+    minPasswordLength: PASSWORD_MIN_LENGTH,
   },
   // Only the configured web origin (and localhost in development) is trusted.
   // Never trust the request's own Origin/Referer blindly — that disables CSRF protection.

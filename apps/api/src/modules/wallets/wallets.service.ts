@@ -1,6 +1,6 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
-import { wallets, transactions, recurringRules } from '../../db/schema';
+import { wallets, transactions, recurringRules, transactionTemplates } from '../../db/schema';
 import {
   takaToPaisa,
   type CreateWalletInput,
@@ -10,6 +10,7 @@ import {
   type WalletStatement,
 } from '@hisab/shared';
 import { transactionsService } from '../transactions/transactions.service';
+import { AppError } from '../../lib/errors';
 
 /** Signed effect of a transaction on one wallet, in paisa (same rules as the balance formula). */
 function walletDelta(t: Transaction, walletId: string): bigint {
@@ -205,27 +206,36 @@ export class WalletsService {
       return null;
     }
 
-    // Check if any transactions reference this wallet
-    const txCount = await db
+    // Transactions, recurring bills and quick-add templates that use the wallet must be deleted first
+    const [txCount] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(transactions)
-      .where(or(eq(transactions.walletId, walletId), eq(transactions.toWalletId, walletId)));
-
-    // Recurring rules reference wallets with ON DELETE RESTRICT, so they also force archiving
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          or(eq(transactions.walletId, walletId), eq(transactions.toWalletId, walletId))
+        )
+      );
     const [ruleCount] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(recurringRules)
-      .where(eq(recurringRules.walletId, walletId));
+      .where(and(eq(recurringRules.userId, userId), eq(recurringRules.walletId, walletId)));
+    const [templateCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactionTemplates)
+      .where(
+        and(
+          eq(transactionTemplates.userId, userId),
+          or(eq(transactionTemplates.walletId, walletId), eq(transactionTemplates.toWalletId, walletId))
+        )
+      );
 
-    const count = (txCount[0]?.count ?? 0) + (ruleCount?.count ?? 0);
-
-    if (count > 0) {
-      // Archive rather than delete to preserve transaction ledger
-      await db
-        .update(wallets)
-        .set({ archived: true, updatedAt: new Date() })
-        .where(and(eq(wallets.id, walletId), eq(wallets.userId, userId)));
-      return { success: true, archived: true };
+    if ((txCount?.count ?? 0) + (ruleCount?.count ?? 0) + (templateCount?.count ?? 0) > 0) {
+      throw new AppError(
+        'এই অ্যাকাউন্টে লেনদেন, নিয়মিত বিল বা দ্রুত-যোগ টেমপ্লেট আছে। আগে সেগুলো মুছুন, তারপর অ্যাকাউন্টটি মুছতে পারবেন।',
+        409,
+        'WALLET_HAS_ENTRIES'
+      );
     }
 
     // Safe to delete completely
@@ -233,7 +243,7 @@ export class WalletsService {
       .delete(wallets)
       .where(and(eq(wallets.id, walletId), eq(wallets.userId, userId)));
 
-    return { success: true, archived: false };
+    return { success: true };
   }
 }
 

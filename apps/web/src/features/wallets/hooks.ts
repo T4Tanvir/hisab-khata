@@ -9,6 +9,7 @@ export const WALLETS_QUERY_KEY = ['wallets'] as const;
 function invalidateWalletConsumers(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['transactions'] });
   qc.invalidateQueries({ queryKey: ['recurring'] });
+  qc.invalidateQueries({ queryKey: ['templates'] });
 }
 
 export function useWallets() {

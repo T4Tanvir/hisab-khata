@@ -40,7 +40,7 @@ export const LoanPaymentModal: React.FC<LoanPaymentModalProps> = ({
   loan,
 }) => {
   const { t, language, formatAmount } = useLanguage();
-  const { maskIfHidden } = usePrivacy();
+  const { maskIfHidden, maskBalanceIfHidden } = usePrivacy();
   const { data: wallets = NO_WALLETS } = useWallets();
   const paymentMutation = useCreateLoanPayment();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export const LoanPaymentModal: React.FC<LoanPaymentModalProps> = ({
   const onSubmit = async (data: CreateLoanPaymentInput) => {
     setErrorMsg(null);
     if (data.amount > remainingTaka) {
-      setErrorMsg(interpolate(t.loans.overpayError, { amount: formatAmount(loan.remaining) }));
+      setErrorMsg(interpolate(t.loans.overpayError, { amount: maskIfHidden(formatAmount(loan.remaining)) }));
       return;
     }
 
@@ -180,7 +180,7 @@ export const LoanPaymentModal: React.FC<LoanPaymentModalProps> = ({
             </option>
             {wallets.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.name} ({t.common.balance}: {maskIfHidden(formatAmount(w.currentBalance))})
+                {w.name} ({t.common.balance}: {maskBalanceIfHidden(formatAmount(w.currentBalance))})
               </option>
             ))}
           </select>

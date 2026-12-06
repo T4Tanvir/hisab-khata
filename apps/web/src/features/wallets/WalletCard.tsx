@@ -104,14 +104,14 @@ export const WalletCard: React.FC<WalletCardProps> = ({ wallet, onDelete, onEdit
 
         <div>
           <p className="text-2xl font-bold font-display text-foreground tracking-tight">
-            <Money amount={wallet.currentBalance} sensitive />
+            <Money amount={wallet.currentBalance} balance />
           </p>
         </div>
 
         <div className="pt-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
           <span>{t.wallets.openingBalance}</span>
           <span className="font-semibold text-foreground">
-            <Money amount={wallet.openingBalance} sensitive />
+            <Money amount={wallet.openingBalance} balance />
           </span>
         </div>
       </CardContent>

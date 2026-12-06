@@ -7,8 +7,8 @@ interface MoneyProps extends FormatMoneyOptions {
   amount: bigint | number | string;
   className?: string;
   type?: 'income' | 'expense' | 'neutral';
-  /** A balance: shown as "৳ ••••" while the user has balances hidden */
-  sensitive?: boolean;
+  /** A wallet balance: also hidden by the separate balance lock (the eye next to a total balance) */
+  balance?: boolean;
 }
 
 export const Money: React.FC<MoneyProps> = ({
@@ -18,9 +18,9 @@ export const Money: React.FC<MoneyProps> = ({
   showSymbol = true,
   showSign = false,
   bengaliDigits,
-  sensitive = false,
+  balance = false,
 }) => {
-  const { hidden } = usePrivacy();
+  const { hidden, balanceHidden } = usePrivacy();
   let isBn = true;
   try {
     const lang = useLanguage();
@@ -31,8 +31,9 @@ export const Money: React.FC<MoneyProps> = ({
   }
 
   const useBengali = bengaliDigits !== undefined ? bengaliDigits : isBn;
-  const formatted =
-    sensitive && hidden ? MASKED_AMOUNT : formatMoney(amount, { showSymbol, showSign, bengaliDigits: useBengali });
+  // Every amount is masked by the global switch; balances also by their own lock
+  const masked = hidden || (balance && balanceHidden);
+  const formatted = masked ? MASKED_AMOUNT : formatMoney(amount, { showSymbol, showSign, bengaliDigits: useBengali });
   const colorClass =
     type === 'income' ? 'text-pos' : type === 'expense' ? 'text-neg' : '';
 
