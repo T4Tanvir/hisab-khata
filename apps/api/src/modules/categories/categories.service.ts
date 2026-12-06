@@ -180,21 +180,21 @@ export class CategoriesService {
       throw new AppError(CHILDREN_BLOCK_MESSAGE, 409, 'CATEGORY_HAS_CHILDREN');
     }
 
-    if (await this.isCategoryInUse(categoryId)) {
-      // Archive to preserve transaction history and budget history
-      await db
-        .update(categories)
-        .set({ archived: true, updatedAt: new Date() })
-        .where(and(eq(categories.id, categoryId), eq(categories.userId, userId)));
-      return { success: true, archived: true };
+    // Transactions and recurring bills that use the category must be deleted first
+    if (await this.hasEntries(userId, categoryId)) {
+      throw new AppError(
+        'এই ক্যাটাগরিতে লেনদেন বা নিয়মিত বিল আছে। আগে সেগুলো মুছুন, তারপর ক্যাটাগরিটি মুছতে পারবেন।',
+        409,
+        'CATEGORY_HAS_ENTRIES'
+      );
     }
 
-    // Safe to delete permanently
+    // Nothing uses it: delete (its budgets go with it)
     await db
       .delete(categories)
       .where(and(eq(categories.id, categoryId), eq(categories.userId, userId)));
 
-    return { success: true, archived: false };
+    return { success: true };
   }
 
   /** The parent must be the user's own, active main category, and not the category itself. */
@@ -232,6 +232,19 @@ export class CategoriesService {
   }
 
   /** True when any transaction or budget references this category. */
+  /** True while transactions or recurring bills use the category */
+  private async hasEntries(userId: string, categoryId: string): Promise<boolean> {
+    const [tx] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), eq(transactions.categoryId, categoryId)));
+    const [rules] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(recurringRules)
+      .where(and(eq(recurringRules.userId, userId), eq(recurringRules.categoryId, categoryId)));
+    return (tx?.count ?? 0) + (rules?.count ?? 0) > 0;
+  }
+
   private async isCategoryInUse(categoryId: string): Promise<boolean> {
     const [txCheck] = await db
       .select({ count: sql<number>`count(*)::int` })

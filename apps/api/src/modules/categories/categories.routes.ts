@@ -67,9 +67,7 @@ categoriesRoutes.delete('/:id', async (c) => {
 
   return c.json({
     data: {
-      message: result.archived
-        ? 'ব্যবহারিত হওয়ায় ক্যাটাগরিটি আর্কাইভ করা হয়েছে'
-        : 'ক্যাটাগরি সফলভাবে মুছে ফেলা হয়েছে',
+      message: 'ক্যাটাগরি সফলভাবে মুছে ফেলা হয়েছে',
       ...result,
     },
   });

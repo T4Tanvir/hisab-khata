@@ -273,8 +273,8 @@ export const translations = {
       deleteTitle: '"{name}" মুছে ফেলবেন?',
       walletFallback: 'ওয়ালেট',
       categoryFallback: 'খাত',
-      deleteWalletMessage: 'আপনি কি নিশ্চিত যে এই ওয়ালেটটি মুছে ফেলতে চান? এটিতে কোনো লেনদেন থাকলে ওয়ালেটটি আর্কাইভ হিসেবে সংরক্ষিত থাকবে।',
-      deleteCategoryMessage: 'আপনি কি নিশ্চিত যে এই খাতটি মুছে ফেলতে চান? পূর্ববর্তী লেনদেনের তথ্য অক্ষত থাকবে।',
+      deleteWalletMessage: 'আপনি কি নিশ্চিত যে এই ওয়ালেটটি মুছে ফেলতে চান?',
+      deleteCategoryMessage: 'আপনি কি নিশ্চিত যে এই খাতটি মুছে ফেলতে চান?',
     },
     wallets: {
       transfer: 'ট্রান্সফার',
@@ -580,6 +580,13 @@ export const translations = {
       deleteConfirmTitle: 'ধার-দেনা মুছে ফেলবেন?',
       deleteConfirmMessage: 'এই লোনটি মুছে ফেললে এর সাথে যুক্ত সকল লেনদেনও স্বয়ংক্রিয়ভাবে মুছে যাবে। আপনি কি নিশ্চিত?',
     },
+    deleteBlock: {
+      walletHasEntries: 'এই অ্যাকাউন্টে লেনদেন বা নিয়মিত বিল আছে। আগে সেগুলো মুছুন, তারপর অ্যাকাউন্টটি মুছতে পারবেন।',
+      categoryHasEntries: 'এই ক্যাটাগরিতে লেনদেন বা নিয়মিত বিল আছে। আগে সেগুলো মুছুন, তারপর ক্যাটাগরিটি মুছতে পারবেন।',
+      categoryHasChildren: 'এই ক্যাটাগরির নিচে সাব-ক্যাটাগরি আছে। আগে সাব-ক্যাটাগরিগুলো মুছুন।',
+      transferHasFee: 'এই ট্রান্সফারের চার্জের এন্ট্রি আছে। আগে চার্জের এন্ট্রিটি মুছুন, তারপর ট্রান্সফারটি মুছতে পারবেন।',
+      goalHasContributions: 'এই লক্ষ্যে জমার লেনদেন আছে। আগে লেনদেন পেজ থেকে সেগুলো মুছুন, তারপর লক্ষ্যটি মুছতে পারবেন।',
+    },
     form: {
       invalidNumber: 'সঠিক সংখ্যা লিখুন',
       amountRequired: 'টাকার পরিমাণ লিখুন',
@@ -856,8 +863,8 @@ export const translations = {
       deleteTitle: 'Delete "{name}"?',
       walletFallback: 'Wallet',
       categoryFallback: 'Category',
-      deleteWalletMessage: 'Are you sure you want to delete this wallet? If it has linked transactions, it will be safely archived.',
-      deleteCategoryMessage: 'Are you sure you want to delete this category? Previous transactions linked to it will remain intact.',
+      deleteWalletMessage: 'Are you sure you want to delete this wallet?',
+      deleteCategoryMessage: 'Are you sure you want to delete this category?',
     },
     wallets: {
       transfer: 'Transfer',
@@ -1162,6 +1169,13 @@ export const translations = {
       noLoans: 'No loans found',
       deleteConfirmTitle: 'Delete Loan Record?',
       deleteConfirmMessage: 'Deleting this loan will also permanently remove all linked repayment transactions. Are you sure?',
+    },
+    deleteBlock: {
+      walletHasEntries: 'This account has transactions or recurring bills. Delete them first, then you can delete the account.',
+      categoryHasEntries: 'This category has transactions or recurring bills. Delete them first, then you can delete the category.',
+      categoryHasChildren: 'This category has sub-categories. Delete the sub-categories first.',
+      transferHasFee: 'This transfer has a charge entry. Delete the charge entry first, then you can delete the transfer.',
+      goalHasContributions: 'This goal has contribution transactions. Delete them from the Transactions page first, then you can delete the goal.',
     },
     form: {
       invalidNumber: 'Enter a valid number',

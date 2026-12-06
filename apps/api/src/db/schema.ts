@@ -163,6 +163,10 @@ export const transactions = pgTable(
     note: text('note'),
     recurringRuleId: text('recurring_rule_id'),
     goalId: text('goal_id'),
+    // The entry that created this one: a transfer's fee expense points at the transfer.
+    // NO ACTION (checked at the end of the statement): the transfer can't be deleted while
+    // the fee exists, but deleting a user still removes both in one cascade.
+    sourceTransactionId: text('source_transaction_id').references((): AnyPgColumn => transactions.id),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -170,6 +174,7 @@ export const transactions = pgTable(
     index('tx_user_date_idx').on(table.userId, table.occurredOn),
     index('tx_user_cat_date_idx').on(table.userId, table.categoryId, table.occurredOn),
     index('tx_loan_idx').on(table.loanId),
+    index('tx_source_idx').on(table.sourceTransactionId),
   ]
 );
 

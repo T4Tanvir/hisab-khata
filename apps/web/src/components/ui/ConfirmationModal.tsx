@@ -9,6 +9,7 @@ import {
 import { Button } from './button';
 import { AlertTriangle, AlertCircle, Trash2, HelpCircle } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
+import { localizeApiError } from '@/lib/api-errors';
 
 export interface ConfirmationModalProps {
   isOpen: boolean;
@@ -75,7 +76,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       await onConfirm();
     } catch (err: any) {
       // ব্যর্থ হলে মডালের ভেতরেই ত্রুটি দেখানো হবে (unhandled rejection নয়)
-      setErrorMsg(err?.message || t.common.error);
+      setErrorMsg(localizeApiError(err, t));
     } finally {
       setIsConfirming(false);
     }

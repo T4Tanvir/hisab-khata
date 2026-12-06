@@ -13,6 +13,7 @@ import { useWallets } from '@/features/wallets';
 import { useCategories } from '@/features/categories';
 import { getDhakaMonth, type Transaction } from '@hisab/shared';
 import { useLanguage } from '@/hooks/useLanguage';
+import { localizeApiError } from '@/lib/api-errors';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/Money';
@@ -79,7 +80,7 @@ export const TransactionsPage: React.FC = () => {
       await deleteTx.mutateAsync(txToDelete.id);
       closeDeleteModal();
     } catch (err: any) {
-      setDeleteError(err.message || t.transactions.deleteError);
+      setDeleteError(localizeApiError(err, t, t.transactions.deleteError));
     }
   };
 

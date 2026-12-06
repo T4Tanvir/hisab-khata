@@ -84,9 +84,7 @@ walletsRoutes.delete('/:id', async (c) => {
 
   return c.json({
     data: {
-      message: result.archived
-        ? 'লেনদেন বিদ্যমান থাকায় ওয়ালেটটি আর্কাইভ করা হয়েছে'
-        : 'ওয়ালেট সফলভাবে মুছে ফেলা হয়েছে',
+      message: 'ওয়ালেট সফলভাবে মুছে ফেলা হয়েছে',
       ...result,
     },
   });

@@ -122,11 +122,18 @@ export class GoalsService {
   }
 
   async deleteGoal(userId: string, id: string): Promise<boolean> {
-    // Unlink any transactions associated with this goal
-    await db
-      .update(transactions)
-      .set({ goalId: null })
+    // Contributions (saving transactions) must be deleted first
+    const [contrib] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactions)
       .where(and(eq(transactions.userId, userId), eq(transactions.goalId, id)));
+    if ((contrib?.count ?? 0) > 0) {
+      throw new AppError(
+        'এই লক্ষ্যে জমার লেনদেন আছে। আগে লেনদেন পেজ থেকে সেগুলো মুছুন, তারপর লক্ষ্যটি মুছতে পারবেন।',
+        409,
+        'GOAL_HAS_CONTRIBUTIONS'
+      );
+    }
 
     const [deleted] = await db
       .delete(goals)
