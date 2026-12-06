@@ -11,6 +11,8 @@ interface TransactionListProps {
   transactions: Transaction[];
   isLoading?: boolean;
   onEdit?: (tx: Transaction) => void;
+  /** Start a new transaction from a copy of this one */
+  onCopy?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   onAddNew?: () => void;
 }
@@ -19,6 +21,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({
   transactions,
   isLoading,
   onEdit,
+  onCopy,
   onDelete,
   onAddNew,
 }) => {
@@ -127,6 +130,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({
                   key={tx.id}
                   transaction={tx}
                   onEdit={onEdit}
+                  onCopy={onCopy}
                   onDelete={onDelete}
                 />
               ))}

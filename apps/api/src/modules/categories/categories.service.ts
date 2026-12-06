@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
-import { categories, transactions, budgets, recurringRules } from '../../db/schema';
+import { categories, transactions, budgets, recurringRules, transactionTemplates } from '../../db/schema';
 import { AppError } from '../../lib/errors';
 import type { CreateCategoryInput, UpdateCategoryInput, CategoryType } from '@hisab/shared';
 
@@ -180,10 +180,10 @@ export class CategoriesService {
       throw new AppError(CHILDREN_BLOCK_MESSAGE, 409, 'CATEGORY_HAS_CHILDREN');
     }
 
-    // Transactions and recurring bills that use the category must be deleted first
+    // Transactions, recurring bills and quick-add templates that use the category must be deleted first
     if (await this.hasEntries(userId, categoryId)) {
       throw new AppError(
-        'এই ক্যাটাগরিতে লেনদেন বা নিয়মিত বিল আছে। আগে সেগুলো মুছুন, তারপর ক্যাটাগরিটি মুছতে পারবেন।',
+        'এই ক্যাটাগরিতে লেনদেন, নিয়মিত বিল বা দ্রুত-যোগ টেমপ্লেট আছে। আগে সেগুলো মুছুন, তারপর ক্যাটাগরিটি মুছতে পারবেন।',
         409,
         'CATEGORY_HAS_ENTRIES'
       );
@@ -231,8 +231,7 @@ export class CategoriesService {
     return (row?.count ?? 0) > 0;
   }
 
-  /** True when any transaction or budget references this category. */
-  /** True while transactions or recurring bills use the category */
+  /** True while transactions, recurring bills or quick-add templates use the category */
   private async hasEntries(userId: string, categoryId: string): Promise<boolean> {
     const [tx] = await db
       .select({ count: sql<number>`count(*)::int` })
@@ -242,7 +241,11 @@ export class CategoriesService {
       .select({ count: sql<number>`count(*)::int` })
       .from(recurringRules)
       .where(and(eq(recurringRules.userId, userId), eq(recurringRules.categoryId, categoryId)));
-    return (tx?.count ?? 0) + (rules?.count ?? 0) > 0;
+    const [templates] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactionTemplates)
+      .where(and(eq(transactionTemplates.userId, userId), eq(transactionTemplates.categoryId, categoryId)));
+    return (tx?.count ?? 0) + (rules?.count ?? 0) + (templates?.count ?? 0) > 0;
   }
 
   private async isCategoryInUse(categoryId: string): Promise<boolean> {
@@ -262,7 +265,18 @@ export class CategoriesService {
       .from(recurringRules)
       .where(eq(recurringRules.categoryId, categoryId));
 
-    return (txCheck?.count ?? 0) > 0 || (budgetCheck?.count ?? 0) > 0 || (ruleCheck?.count ?? 0) > 0;
+    // A template keeps its type, so it must not end up pointing at a category of the other kind
+    const [templateCheck] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactionTemplates)
+      .where(eq(transactionTemplates.categoryId, categoryId));
+
+    return (
+      (txCheck?.count ?? 0) > 0 ||
+      (budgetCheck?.count ?? 0) > 0 ||
+      (ruleCheck?.count ?? 0) > 0 ||
+      (templateCheck?.count ?? 0) > 0
+    );
   }
 }
 

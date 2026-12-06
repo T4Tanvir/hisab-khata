@@ -69,6 +69,23 @@ export interface Transaction {
   createdAt: string;
 }
 
+/** A saved preset for one-tap entry */
+export interface TransactionTemplate {
+  id: string;
+  name: string;
+  type: 'income' | 'expense' | 'transfer';
+  /** Paisa string; null = ask for the amount when used */
+  amount: string | null;
+  walletId: string;
+  walletName?: string | null;
+  toWalletId: string | null;
+  toWalletName?: string | null;
+  categoryId: string | null;
+  categoryName?: string | null;
+  categoryColor?: number | null;
+  note: string | null;
+}
+
 export interface Budget {
   id: string;
   userId: string;

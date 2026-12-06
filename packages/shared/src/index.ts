@@ -13,5 +13,6 @@ export * from './schemas/recurring';
 export * from './schemas/report';
 export * from './schemas/family';
 export * from './schemas/loan';
+export * from './schemas/template';
 export * from './sms-parser';
 

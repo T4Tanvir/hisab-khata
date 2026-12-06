@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   ArrowLeftRight,
   Pencil,
+  Copy,
   Trash2,
   HandCoins,
   PiggyBank,
@@ -20,15 +21,21 @@ import {
 interface TransactionRowProps {
   transaction: Transaction;
   onEdit?: (tx: Transaction) => void;
+  /** Start a new transaction from a copy of this one (income / expense / transfer only) */
+  onCopy?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
+  /** Show the date under the title (lists that aren't grouped by day) */
+  showDate?: boolean;
 }
 
 export const TransactionRow: React.FC<TransactionRowProps> = ({
   transaction,
   onEdit,
+  onCopy,
   onDelete,
+  showDate = false,
 }) => {
-  const { t } = useLanguage();
+  const { t, formatDateStr } = useLanguage();
   // Compared as a plain string: 'saving' (goal contribution) may not be in the shared union yet
   const txType: string = transaction.type;
   const isSaving = txType === 'saving';
@@ -37,6 +44,8 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
   const isExpense = isOutflowType(txType) && !isSaving;
   const isTransfer = txType === 'transfer';
   const isLoan = !!transaction.loanId || txType === 'loan_in' || txType === 'loan_out';
+  // Loan and goal rows come from their own pages, so only these types can be copied
+  const canCopy = !!onCopy && (txType === 'income' || txType === 'expense' || txType === 'transfer');
 
   return (
     <div className="group flex items-center justify-between p-3 sm:p-4 rounded-xl border bg-card hover:bg-accent/40 transition-colors gap-2.5 sm:gap-3">
@@ -60,7 +69,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
         </div>
 
         <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             {isTransfer ? (
               <span className="font-semibold text-sm sm:text-base text-foreground flex items-center gap-1.5">
                 <span>{transaction.walletName || t.common.wallet}</span>
@@ -87,7 +96,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
                 {loanOrSavingLabel(transaction, t)}
               </span>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <span className="font-semibold text-sm sm:text-base text-foreground truncate">
                   {transaction.parentCategoryName && (
                     <span className="text-muted-foreground font-medium">{transaction.parentCategoryName} › </span>
@@ -111,10 +120,15 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
             )}
           </div>
 
-          {!isLoan && !isSaving && transaction.note && (
+          {showDate ? (
             <p className="text-xs text-muted-foreground truncate">
-              {transaction.note}
+              {formatDateStr(transaction.occurredOn)}
+              {!isLoan && !isSaving && transaction.note ? ` · ${transaction.note}` : ''}
             </p>
+          ) : (
+            !isLoan &&
+            !isSaving &&
+            transaction.note && <p className="text-xs text-muted-foreground truncate">{transaction.note}</p>
           )}
         </div>
       </div>
@@ -132,7 +146,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
           />
         </div>
 
-        {!isLoan && (onEdit || onDelete) && (
+        {!isLoan && (onEdit || canCopy || onDelete) && (
           <div className="flex items-center gap-1 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity">
             {onEdit && (
               <button
@@ -143,6 +157,17 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
                 aria-label={t.common.editAction}
               >
                 <Pencil className="h-4 w-4" />
+              </button>
+            )}
+            {canCopy && (
+              <button
+                type="button"
+                onClick={() => onCopy!(transaction)}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                title={t.transactions.copyAction}
+                aria-label={t.transactions.copyAction}
+              >
+                <Copy className="h-4 w-4" />
               </button>
             )}
             {onDelete && (

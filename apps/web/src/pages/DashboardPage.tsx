@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { BalanceToggle, usePrivacy, MASKED_AMOUNT } from '@/hooks/usePrivacy';
 import { Money } from '@/components/Money';
+import { QuickAddBar } from '@/features/templates';
 import {
   Calendar,
   ArrowUpRight,
@@ -110,6 +111,9 @@ export const DashboardPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {/* দ্রুত যোগ (টেমপ্লেট) */}
+      <QuickAddBar />
 
       {/* ৪টি মূল সারসংক্ষেপ কার্ড */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

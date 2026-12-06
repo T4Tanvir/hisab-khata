@@ -1,6 +1,6 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
-import { wallets, transactions, recurringRules } from '../../db/schema';
+import { wallets, transactions, recurringRules, transactionTemplates } from '../../db/schema';
 import {
   takaToPaisa,
   type CreateWalletInput,
@@ -206,7 +206,7 @@ export class WalletsService {
       return null;
     }
 
-    // Transactions and recurring bills that use the wallet must be deleted first
+    // Transactions, recurring bills and quick-add templates that use the wallet must be deleted first
     const [txCount] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(transactions)
@@ -220,10 +220,19 @@ export class WalletsService {
       .select({ count: sql<number>`count(*)::int` })
       .from(recurringRules)
       .where(and(eq(recurringRules.userId, userId), eq(recurringRules.walletId, walletId)));
+    const [templateCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactionTemplates)
+      .where(
+        and(
+          eq(transactionTemplates.userId, userId),
+          or(eq(transactionTemplates.walletId, walletId), eq(transactionTemplates.toWalletId, walletId))
+        )
+      );
 
-    if ((txCount?.count ?? 0) + (ruleCount?.count ?? 0) > 0) {
+    if ((txCount?.count ?? 0) + (ruleCount?.count ?? 0) + (templateCount?.count ?? 0) > 0) {
       throw new AppError(
-        'এই অ্যাকাউন্টে লেনদেন বা নিয়মিত বিল আছে। আগে সেগুলো মুছুন, তারপর অ্যাকাউন্টটি মুছতে পারবেন।',
+        'এই অ্যাকাউন্টে লেনদেন, নিয়মিত বিল বা দ্রুত-যোগ টেমপ্লেট আছে। আগে সেগুলো মুছুন, তারপর অ্যাকাউন্টটি মুছতে পারবেন।',
         409,
         'WALLET_HAS_ENTRIES'
       );
